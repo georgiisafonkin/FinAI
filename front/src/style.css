@@ -128,7 +128,7 @@ section {
   max-height: min(440px, 60dvh, calc(100dvh - 160px));
   font-size: 0.96rem;
 }
-.documents .sectionHead button:last-child {
+.documents .sectionHead .upload {
   color: var(--green);
   font-weight: 600;
   font-size: 0.9rem;
@@ -181,7 +181,7 @@ header,
 .sectionHead h2 {
   margin-right: 4px;
 }
-.sectionHead button:last-child,
+.sectionHead .upload,
 header button:last-child,
 .brand button,
 .send,
@@ -213,6 +213,9 @@ header button:last-child,
 .document.duplicate {
   background: var(--mint);
   box-shadow: inset 3px 0 var(--green);
+}
+.document:focus-visible {
+  outline-offset: -2px;
 }
 .document strong,
 .failure button {
@@ -672,6 +675,10 @@ th {
   }
   .reply {
     font-size: 1.05rem;
+  }
+  .documents {
+    padding: 10px;
+    width: min(370px, calc(100vw - 38px));
   }
   .composer {
     margin: 8px;

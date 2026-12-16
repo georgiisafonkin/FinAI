@@ -209,8 +209,11 @@ function ChatTitleForm({
 
 export default function App() {
   const client = useQueryClient();
+  const documentsButton = useRef<HTMLButtonElement>(null);
   const documentsPanel = useRef<HTMLElement>(null);
   const duplicateRow = useRef<HTMLDivElement>(null);
+  const drawerTrigger = useRef<HTMLButtonElement>(null);
+  const closeWorkspace = useRef<HTMLButtonElement>(null);
   const [duplicateId, setDuplicateId] = useState<string>();
   const file = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -222,7 +225,6 @@ export default function App() {
   const [drawer, setDrawer] = useState<"library" | "sources">();
   const [menu, setMenu] = useState<"settings" | "documents">();
   const menuRoot = useRef<HTMLDivElement>(null);
-  const sourcesButton = useRef<HTMLButtonElement>(null);
   const closeSources = useRef<HTMLButtonElement>(null);
   const [sampleId, setSampleId] = useState<string>();
   const [selection, setSelection] = useState<{
@@ -283,6 +285,7 @@ export default function App() {
     onMutate: () => {
       setDuplicateId(undefined);
       setMenu("documents");
+      documentsPanel.current?.focus();
     },
     onError: (error, item) => {
       if (error instanceof DuplicateDocument) {
@@ -331,6 +334,7 @@ export default function App() {
     onSuccess: (_, id) => {
       if (id === sampleId) setSampleId(undefined);
       if (id === duplicateId) setDuplicateId(undefined);
+      documentsPanel.current?.focus();
     },
     onSettled: () =>
       Promise.all([
@@ -388,17 +392,36 @@ export default function App() {
   }, [selection, showingSources]);
 
   useEffect(() => {
+    if (sidebar) closeWorkspace.current?.focus();
+  }, [sidebar]);
+
+  useEffect(() => {
     if (menu !== "documents") {
       setDuplicateId(undefined);
       return;
     }
-    duplicateRow.current?.scrollIntoView({ block: "nearest" });
+    const target = duplicateRow.current ?? documentsPanel.current;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest" });
   }, [menu, duplicate?.id]);
 
+  function dismissDocuments() {
+    setMenu(undefined);
+    documentsButton.current?.focus();
+  }
+
+  function openDrawer(
+    panel: "library" | "sources",
+    trigger: HTMLButtonElement,
+  ) {
+    drawerTrigger.current = trigger;
+    setDrawer(panel);
+  }
+
   function dismissDrawer() {
+    if (!drawer) return;
     setDrawer(undefined);
-    if (showingSources)
-      requestAnimationFrame(() => sourcesButton.current?.focus());
+    requestAnimationFrame(() => drawerTrigger.current?.focus());
   }
 
   useEffect(() => {
@@ -418,11 +441,33 @@ export default function App() {
 
   useEffect(() => {
     function outside(event: Event) {
-      if (!menuRoot.current?.contains(event.target as Node)) setMenu(undefined);
+      if (!menu || menuRoot.current?.contains(event.target as Node)) return;
+      if (menu === "documents" && event.type === "pointerdown")
+        dismissDocuments();
+      else setMenu(undefined);
     }
     function close(event: KeyboardEvent) {
+      if (event.key === "Tab" && drawer) {
+        const panel = (
+          sidebar ? closeWorkspace : closeSources
+        ).current?.closest("aside");
+        const controls = Array.from(
+          panel?.querySelectorAll<HTMLButtonElement>("button:enabled") ?? [],
+        ).filter((button) => button.getClientRects().length);
+        const first = controls[0],
+          last = controls.at(-1);
+        if (
+          first &&
+          last &&
+          document.activeElement === (event.shiftKey ? first : last)
+        ) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        }
+      }
       if (event.key !== "Escape") return;
-      if (menu) {
+      if (menu === "documents") dismissDocuments();
+      else if (menu) {
         menuRoot.current?.querySelector("button")?.focus();
         setMenu(undefined);
       } else dismissDrawer();
@@ -527,6 +572,7 @@ export default function App() {
       />
       <button
         className="backdrop"
+        tabIndex={-1}
         aria-label="Dismiss panel"
         onClick={dismissDrawer}
       />
@@ -536,6 +582,7 @@ export default function App() {
           FinAI
           <button
             className="mobile"
+            ref={closeWorkspace}
             aria-label="Close workspace"
             onClick={dismissDrawer}
           >
@@ -632,7 +679,7 @@ export default function App() {
               <button
                 className="mobile"
                 aria-label="Open workspace"
-            onClick={() => setDrawer("library")}
+                onClick={(event) => openDrawer("library", event.currentTarget)}
               >
                 <Menu />
               </button>
@@ -640,11 +687,10 @@ export default function App() {
                 {chat?.title ?? "New chat"}
               </h1>
               <button
-            ref={sourcesButton}
-            className="drawerControl"
+                className="drawerControl"
                 aria-expanded={showingSources}
                 aria-controls="sources"
-            onClick={() => setDrawer("sources")}
+                onClick={(event) => openDrawer("sources", event.currentTarget)}
               >
                 <Files size={18} /> Sources
               </button>
@@ -735,7 +781,7 @@ export default function App() {
                         <button
                           key={source.document_id}
                           aria-pressed={selected}
-                          onClick={() => {
+                          onClick={(event) => {
                             setSelection({
                               message: message.id,
                               documentId: source.document_id,
@@ -743,7 +789,7 @@ export default function App() {
                             if (
                               window.matchMedia("(max-width: 1049px)").matches
                             )
-                              setDrawer("sources");
+                              openDrawer("sources", event.currentTarget);
                           }}
                         >
                           {selected && <Check />}
@@ -806,6 +852,7 @@ export default function App() {
             >
               <button
                 type="button"
+                ref={documentsButton}
                 aria-controls="documents"
                 aria-expanded={menu === "documents"}
                 onClick={() =>
@@ -821,6 +868,7 @@ export default function App() {
                   id="documents"
                   aria-label="Documents"
                   ref={documentsPanel}
+                  tabIndex={-1}
                   className="documents"
                 >
                   <div className="sectionHead">
@@ -836,12 +884,20 @@ export default function App() {
                       />
                     </button>
                     <button
+                      className="upload"
                       type="button"
                       disabled={uploadDisabled}
                       onClick={pickFile}
                     >
                       <Plus size={17} />
                       Upload PDF
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Close documents"
+                      onClick={dismissDocuments}
+                    >
+                      <X size={17} />
                     </button>
                   </div>
                   <div className="scroll">
@@ -887,6 +943,7 @@ export default function App() {
                             : "document"
                         }
                         key={doc.id}
+                        tabIndex={-1}
                         ref={doc.id === duplicateId ? duplicateRow : null}
                       >
                         <PdfIcon />

@@ -26,6 +26,6 @@ The sample requires a running backend. If FinAI cannot connect, restore the serv
 
 ## API limits
 
-- Open the paperclip menu beside the question input to view files or upload one searchable PDF at a time. The server defaults to 20 MiB and rejects duplicate uploads. FinAI highlights the existing file even if you upload it under another name. Image-only scans require OCR, which the backend does not provide.
+- Open the paperclip menu beside the question input to view files or upload one searchable PDF at a time. The server defaults to 20 MiB and rejects duplicate uploads. FinAI highlights the existing file even if you upload it under another name. Press Escape to close the menu. Image-only scans require OCR, which the backend does not provide.
 - All ready documents are searchable across chats. The API has no per-question document selector.
 - Answers are plain text. Citations include filenames, page numbers and deletion status. The API exposes neither excerpts nor PDF downloads. Answers can have no citations when evidence is insufficient.

@@ -125,6 +125,48 @@ Request failures use a common JSON envelope. A duplicate PDF, even under another
 | 502 | A model call or structured response failed. The question and answer were not saved. |
 | 500, 503 | Check the service and storage. If deletion stopped in `deleting`, repeat the same delete. |
 
+## Application logs
+
+The backend writes one JSON event per line to stdout. Uvicorn may also print plain startup and shutdown messages. Run these commands from `back/` to rebuild and follow the backend.
+
+```bash
+docker compose --env-file .env -f deploy/docker/docker-compose.yml up -d --build
+docker compose --env-file .env -f deploy/docker/docker-compose.yml logs --no-log-prefix --tail 100 -f backend
+```
+
+`LOG_LEVEL=INFO` shows startup checks, HTTP responses, uploads, downloads, extraction, embedding batches, chunk writes, retries, recovery, deletion and chat turns. Set `LOG_LEVEL=DEBUG` in `.env` and run the Compose `up` command again for individual page counts, database transitions and similarity scores. `WARNING` and `ERROR` reduce the output. Native runs print events in the Uvicorn terminal.
+
+### Diagnose a failed document
+
+An HTTP 202 confirms that the job was queued. Use the document ID from the upload response or `GET /api/v1/documents` to follow processing. Replace the sample ID below. The filter uses `jq` and includes earlier events from the current container.
+
+```bash
+DOCUMENT_ID=cb347201-e9d1-4de2-849e-3c32e4836f61
+docker compose --env-file .env -f deploy/docker/docker-compose.yml logs --no-log-prefix -f backend \
+  | jq --unbuffered -Rc --arg id "$DOCUMENT_ID" 'fromjson? | select(.document_id == $id)'
+```
+
+To see all failures, including failed attempts to update a document's status, run the following command.
+
+```bash
+docker compose --env-file .env -f deploy/docker/docker-compose.yml logs --no-log-prefix -f backend \
+  | jq --unbuffered -Rc 'fromjson? | select(.level == "ERROR")'
+```
+
+Each attempt has a new `job_id`. The `request_id` connects an upload or retry to its background job. Startup recovery runs without an HTTP request. Timestamps are UTC and `duration_ms` measures each operation separately. HTTP timing ends when the response is sent.
+
+Look for the first failed stage in the job. `document.index.failed` confirms the failure was saved. `document.index.completed` confirms the document is ready. A retry uses the original PDF and keeps the document ID.
+
+| Event | What to check |
+| --- | --- |
+| `storage.download.failed` | Check MinIO availability, object access and any reported size or checksum mismatch. |
+| `pdf.extract.failed` | `OCR_REQUIRED` means no searchable text was found. For `PDF_EXTRACTION_FAILED`, check for damage or encryption. Upload a corrected PDF if necessary. |
+| `embedding.batch.failed` | Inspect the batch number, page range, `reason` and `upstream_status` when present. Check credentials and scope for 401, model access for 403 and request limits for 429. |
+| `chunks.write.failed` | Check PostgreSQL availability, migrations and embedding dimensions. Earlier batches remain invisible until indexing succeeds. |
+| `document.index.interrupted` | Check the preceding claim or finalization error. Restore database availability and restart the single backend worker to recover unfinished work. |
+
+Application logs omit filenames, raw request paths, query strings, credentials, PDF text, prompts, chat content, model responses and exception messages. Keep raw Uvicorn access logs and SDK tracing disabled.
+
 ## Processing and recovery
 
 - The documents app hashes the single `file` field as it spools in bounded blocks. A durable upload intent tracks the independent MinIO write until the database commits the document. The database enforces workspace-wide hash uniqueness. Failed writes and losing races trigger cleanup.

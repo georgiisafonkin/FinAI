@@ -36,9 +36,9 @@ import receiptUrl from "../demo-receipt.pdf?url&no-inline";
 const sampleUpload = Symbol("sample");
 const question = "What is the total amount on this receipt?";
 const progress = {
-  pending: "Pending",
-  processing: "Processing…",
-  ready: "Ready",
+  pending: "Queued for indexing",
+  processing: "Indexing…",
+  ready: "Ready for questions",
   deleting: "Deleting…",
   failed: "Indexing failed",
 };
@@ -178,6 +178,7 @@ function ChatTitleForm({
 
 export default function App() {
   const client = useQueryClient();
+  const documentsPanel = useRef<HTMLElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const thread = useRef<HTMLDivElement>(null);
@@ -206,8 +207,16 @@ export default function App() {
         ? 2500
         : false,
   });
-  const ready =
-    documents.data?.filter((doc) => doc.status === "ready").length ?? 0;
+  const docs = documents.data ?? [];
+  const counts = {
+    pending: 0,
+    processing: 0,
+    ready: 0,
+    failed: 0,
+    deleting: 0,
+  };
+  for (const doc of docs) counts[doc.status]++;
+  const { ready, pending, processing, failed } = counts;
   const chats = useQuery({
     queryKey: ["chats"],
     queryFn: ({ signal }) => list<Chat>("chats", signal),
@@ -232,15 +241,27 @@ export default function App() {
     mutationFn: async (item: File | string | typeof sampleUpload) => {
       if (item === sampleUpload) return uploadSample(receiptUrl);
       if (typeof item === "string")
-        return (await post<DocumentView>("documents/" + item + "/retry")).id;
+        return post<DocumentView>("documents/" + item + "/retry");
       if (!/\.pdf$/i.test(item.name))
         throw new Error("Choose a searchable PDF file.");
-      return (await upload(item)).id;
+      return upload(item);
     },
-    onSuccess: (id, item) => {
-      if (item === sampleUpload) setSampleId(id);
+    onMutate: () => {
+      setMenu("documents");
     },
-    onSettled: () => client.invalidateQueries({ queryKey: ["documents"] }),
+    onSuccess: async (result, item) => {
+      if (item === sampleUpload) setSampleId(typeof result === "string" ? result : result.id);
+      if (typeof result === "string") return;
+      await client.cancelQueries({ queryKey: ["documents"] });
+      client.setQueryData<DocumentView[]>(["documents"], (docs = []) => [
+        result,
+        ...docs.filter((doc) => doc.id !== result.id),
+      ]);
+      documentsPanel.current?.querySelector(".scroll")?.scrollTo(0, 0);
+    },
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: ["documents"] });
+    },
   });
 
   async function createChat(title: string) {
@@ -395,7 +416,31 @@ export default function App() {
     }
     void client.refetchQueries({ type: "active" });
   }
-  const uploadingSample = indexing.variables === sampleUpload;
+  const transfer = indexing.isPending
+    ? typeof indexing.variables === "string"
+      ? "Retrying indexing…"
+      : "Uploading PDF…"
+    : "";
+  const summary = [
+    transfer,
+    ready
+      ? `${ready} PDF${ready === 1 ? "" : "s"} ready for questions`
+      : "No PDFs ready for questions",
+    pending && `${pending} queued`,
+    processing && `${processing} indexing`,
+    failed && `${failed} failed`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const feedback = documents.isLoading
+    ? "Checking PDFs…"
+    : documents.error
+      ? "Could not refresh PDFs. Check Documents."
+      : !docs.length && !transfer
+        ? "Upload a PDF and wait until it’s ready to ask questions."
+        : !ready && failed && !transfer
+          ? summary + ". Check Documents."
+          : summary;
   const uploadDisabled =
     unavailable || indexing.isPending || deleteDocument.isPending;
   const canSend =
@@ -423,7 +468,6 @@ export default function App() {
         onChange={(event) => {
           const chosen = event.target.files?.[0];
           if (chosen) {
-            setMenu("documents");
             indexing.mutate(chosen);
           }
           event.target.value = "";
@@ -601,45 +645,22 @@ export default function App() {
                       onClick={() => indexing.mutate(sampleUpload)}
                     >
                       <ReceiptText size={19} />
-                      {uploadingSample && indexing.isPending
-                        ? "Uploading sample…"
-                        : "Try a sample document"}
+                      Try a sample document
                     </button>
                   )}
                 </div>
-                {!unavailable && uploadingSample && indexing.error && (
-                  <p role="alert">{indexing.error.message}</p>
-                )}
-                {sample && (
-                  <div className="sample">
-                    <p role="status">
-                      {sample.filename} · {progress[sample.status]}
-                    </p>
-                    {sample.status === "ready" && (
-                      <button
-                        className="suggestion"
-                        disabled={unavailable || naming}
-                        onClick={() => {
-                          setDraft(question);
-                          ask.mutate(question);
-                        }}
-                      >
-                        {question}
-                        <ArrowUp size={18} />
-                      </button>
-                    )}
-                    {sample.status === "failed" && (
-                      <p role="alert">
-                        {sample.failure_message}{" "}
-                        <button
-                          disabled={uploadDisabled}
-                          onClick={() => indexing.mutate(sample.id)}
-                        >
-                          Retry indexing
-                        </button>
-                      </p>
-                    )}
-                  </div>
+                {sample?.status === "ready" && (
+                  <button
+                    className="suggestion"
+                    disabled={unavailable || naming}
+                    onClick={() => {
+                      setDraft(question);
+                      ask.mutate(question);
+                    }}
+                  >
+                    {question}
+                    <ArrowUp size={18} />
+                  </button>
                 )}
               </div>
             )}
@@ -708,6 +729,7 @@ export default function App() {
           <textarea
             ref={input}
             aria-label="Question"
+            aria-describedby="pdfFeedback"
             placeholder="Ask about your financial documents…"
             maxLength={4000}
             rows={2}
@@ -739,21 +761,16 @@ export default function App() {
                 }
               >
                 <Paperclip size={20} />
-                {documents.isLoading
-                  ? "Loading documents\u2026"
-                  : documents.data?.length
-                    ? documents.data.length +
-                      (documents.data.length === 1
-                        ? " document"
-                        : " documents") +
-                      (ready < documents.data.length
-                        ? " (" + ready + " ready)"
-                        : "")
-                    : "Documents"}
+                Documents{docs.length > 0 && " (" + docs.length + ")"}
                 <ChevronDown size={16} />
               </button>
               {menu === "documents" && (
-                <section id="documents" className="documents">
+                <section
+                  id="documents"
+                  aria-label="Documents"
+                  ref={documentsPanel}
+                  className="documents"
+                >
                   <div className="sectionHead">
                     <h2>Documents</h2>
                     <button
@@ -777,16 +794,7 @@ export default function App() {
                   </div>
                   <div className="scroll">
                     {unavailable && <p>Cannot connect to FinAI.</p>}
-                    {indexing.isPending && !uploadingSample && (
-                      <p role="status">
-                        {typeof indexing.variables === "string"
-                          ? "Retrying…"
-                          : "Uploading…"}
-                      </p>
-                    )}
-                    {!unavailable && !uploadingSample && indexing.error && (
-                      <p role="alert">{indexing.error.message}</p>
-                    )}
+                    {!unavailable && indexing.error && <p role="alert">{indexing.error.message}</p>}
                     {deleteDocument.error && (
                       <p role="alert">{deleteDocument.error.message}</p>
                     )}
@@ -861,6 +869,9 @@ export default function App() {
               <ArrowUp />
             </button>
           </div>
+          <p role="status" aria-atomic="true" id="pdfFeedback">
+            {feedback}
+          </p>
         </form>
       </main>
       <aside className="sources" id="sources" aria-label="Sources">

@@ -125,7 +125,7 @@ section {
 }
 .documents {
   width: min(370px, calc(100vw - 44px));
-  max-height: min(440px, 60dvh, calc(100dvh - 90px));
+  max-height: min(440px, 60dvh, calc(100dvh - 160px));
   font-size: 0.96rem;
 }
 .documents .sectionHead button:last-child {
@@ -503,9 +503,9 @@ textarea::placeholder {
 .suggestion {
   background: var(--mint);
 }
-.welcome .sample {
-  max-width: 100%;
-  overflow-wrap: anywhere;
+#pdfFeedback {
+  padding: 6px 5px 0;
+  font-size: 0.83rem;
 }
 .theme {
   flex: none;

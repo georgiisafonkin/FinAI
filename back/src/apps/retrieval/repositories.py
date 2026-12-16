@@ -1,30 +1,17 @@
-from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import and_, delete, select, text
+from sqlalchemy import and_, case, delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.apps.documents.models import Document, Status
-from src.apps.retrieval.models import Chunk
+from src.apps.retrieval.models import Chunk, Space
 from src.apps.retrieval.schemas import Evidence
-
-
-@dataclass(frozen=True)
-class Space:
-    provider: str
-    model: str
-    size: int
 
 
 class ChunkRepository:
     def __init__(self, workspace: UUID, space: Space) -> None:
-        self.space = space
         self.workspace = workspace
-        self.compatible = and_(
-            Chunk.embedding_provider == space.provider,
-            Chunk.embedding_model == space.model,
-            Chunk.dimension == space.size,
-        )
+        self.compatible = space.matches()
         self.scope = and_(Document.workspace_id == workspace, Document.status == Status.ready)
 
     async def incompatible(self, session: AsyncSession) -> bool:
@@ -34,16 +21,10 @@ class ChunkRepository:
                 "WHERE attrelid = 'document_chunks'::regclass AND attname = 'embedding'"
             )
         )
-        if dimension != self.space.size:
-            raise RuntimeError(
-                "Vector length mismatch. Apply the vector migration and reindex all documents."
-            )
-        query = (
-            select(Chunk.id)
-            .join(Document)
-            .where(Document.workspace_id == self.workspace, ~self.compatible)
-            .limit(1)
-        )
+        # Revision 0002 enforces each provider's length via check constraints.
+        if dimension != -1:
+            raise RuntimeError("Apply the embedding migration with 'uv run alembic upgrade head'.")
+        query = select(Chunk.id).join(Document).where(self.scope, ~self.compatible).limit(1)
         return await session.scalar(query) is not None
 
     async def available(self, session: AsyncSession) -> bool:
@@ -69,7 +50,9 @@ class ChunkRepository:
     async def nearest(
         self, session: AsyncSession, vector: list[float], threshold: float, limit: int
     ) -> list[Evidence]:
-        distance = Chunk.embedding.cosine_distance(vector)
+        # PostgreSQL may reorder WHERE predicates. Never evaluate cosine distance
+        # for another space, even while pending documents still have old vectors.
+        distance = case((self.compatible, Chunk.embedding.cosine_distance(vector)))
         query = (
             select(
                 Chunk.id,

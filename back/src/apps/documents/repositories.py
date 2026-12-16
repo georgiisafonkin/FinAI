@@ -4,6 +4,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.apps.documents.models import Document, Status, UploadIntent
+from src.apps.retrieval.models import Chunk, Space
 from src.shared.api import Pagination
 from src.shared.errors import AppError
 
@@ -98,6 +99,19 @@ class Documents:
                 self.scope, Document.id == document_id, Document.status == Status.deleting
             )
         )
+
+    async def queue_reindex(self, space: Space) -> int:
+        incompatible = (
+            select(Chunk.id).where(Chunk.document_id == Document.id, ~space.matches()).exists()
+        )
+        queued = (
+            update(Document)
+            .where(self.scope, Document.status == Status.ready, incompatible)
+            .values(status=Status.pending, page_count=None)
+            .returning(Document.id)
+            .cte("queued")
+        )
+        return await self.session.scalar(select(func.count()).select_from(queued)) or 0
 
     async def recover(self) -> list[tuple[UUID, Status]]:
         await self.session.execute(

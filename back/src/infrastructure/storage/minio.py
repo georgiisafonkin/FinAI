@@ -31,6 +31,8 @@ class ObjectStore:
     async def _run(self, action: Callable[[], object]) -> None:
         try:
             await to_thread.run_sync(action, limiter=self.workers)
+        except StorageError:
+            raise
         except Exception:
             raise StorageError() from None
 
@@ -39,7 +41,7 @@ class ObjectStore:
             if not self.client.bucket_exists(self.bucket):
                 self.client.make_bucket(self.bucket)
             if self.client.get_bucket_versioning(self.bucket).status:
-                raise ValueError("A dedicated unversioned bucket is required.")
+                raise StorageError("bucket_versioning_enabled")
             try:
                 policy = self.client.get_bucket_policy(self.bucket)
             except S3Error as exc:
@@ -47,7 +49,7 @@ class ObjectStore:
                     raise
             else:
                 if policy:
-                    raise ValueError("A dedicated private bucket is required.")
+                    raise StorageError("bucket_policy_present")
 
         await self._run(prepare)
 
@@ -65,11 +67,13 @@ class ObjectStore:
             try:
                 for block in response.stream(65536):
                     if file.tell() + len(block) > expected:
-                        raise StorageError()
+                        raise StorageError("size_mismatch")
                     digest.update(block)
                     file.write(block)
-                if file.tell() != expected or digest.hexdigest() != sha256:
-                    raise StorageError()
+                if file.tell() != expected:
+                    raise StorageError("size_mismatch")
+                if digest.hexdigest() != sha256:
+                    raise StorageError("checksum_mismatch")
                 file.seek(0)
             finally:
                 response.close()

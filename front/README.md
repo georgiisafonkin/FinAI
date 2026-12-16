@@ -11,7 +11,7 @@ Open [localhost:3000](http://localhost:3000). Vite proxies `/api` to the local b
 
 ## Try the receipt
 
-1. Choose **Try a sample document** to upload [demo-receipt.pdf](demo-receipt.pdf) through the same API as **Upload PDF**. If the receipt already exists, FinAI reuses the document ID returned by the server. Use synthetic data in this shared workspace. The server sends document text and questions to external providers.
+1. Choose **Try a sample document** to upload [demo-receipt.pdf](src/assets/demo-receipt.pdf) through the same API as **Upload PDF**. If the receipt already exists, FinAI reuses the document ID returned by the server. Use synthetic data in this shared workspace. The server sends document text and questions to external providers.
 2. An accepted upload is stored immediately. The composer shows upload and indexing progress. You can draft a question at any time and send it once at least one PDF is ready. Other PDFs can continue indexing. If indexing fails, open **Documents**, review the affected row or expand **Show details** and choose **Retry indexing** after resolving the cause. The list refreshes every 2.5 seconds during indexing. Use the refresh icon next to **Documents** for a manual update.
 3. Select **What is the total amount on this receipt?** to submit the question. For a custom question, press Enter to send or Shift+Enter for a new line.
 4. **Sources** shows the latest answer’s citations by filename and page. Click a citation to focus its entry. On narrow screens, open the drawer with **Sources** and close it with Escape or the close button.
@@ -29,3 +29,13 @@ The sample requires a running backend. If FinAI cannot connect, restore the serv
 - Open the paperclip menu beside the question input to view files or upload one searchable PDF at a time. The server defaults to 20 MiB and rejects duplicate uploads. FinAI highlights the existing file even if you upload it under another name. Press Escape to close the menu. Image-only scans require OCR, which the backend does not provide.
 - All ready documents are searchable across chats. The API has no per-question document selector.
 - Answers are plain text. Citations include filenames, page numbers and deletion status. The API exposes neither excerpts nor PDF downloads. Answers can have no citations when evidence is insufficient.
+
+## Code layout
+
+- `src/main.tsx` loads global styles and mounts React. `src/App.tsx` provides the shared React Query client.
+- `src/app/` connects the workspace panels, manages keyboard navigation and coordinates connection recovery.
+- `src/api/` contains the HTTP client, endpoint methods, response types and query keys. Pass the query signal through to list requests so switching chats can cancel pending reads.
+- `src/features/` groups chat management, documents, messages, sources and settings. Each feature owns its UI and related data operations. The workspace shares a single document controller between the welcome screen and composer.
+- `src/shared/ui/` contains reusable presentation components. The existing stylesheet is [style.css](src/style.css).
+
+The [design reference](docs/design-concept.png) is kept separately from bundled assets.

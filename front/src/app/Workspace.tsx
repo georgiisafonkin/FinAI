@@ -13,7 +13,6 @@ import { WelcomeScreen } from "../features/messages/WelcomeScreen";
 import { SourcesPanel } from "../features/sources/SourcesPanel";
 import type { SourceSelection } from "../features/sources/sourceFormat";
 import { SettingsMenu } from "../features/settings/SettingsMenu";
-
 import { ConnectionBanner } from "./ConnectionBanner";
 import { useConnection } from "./useConnection";
 import { useWorkspaceNavigation } from "./useWorkspaceNavigation";
@@ -22,11 +21,8 @@ export function Workspace() {
   const navigation = useWorkspaceNavigation();
   const { drawer, sidebar, showingSources, openDrawer, dismissDrawer } = navigation;
   const input = useRef<ComposerHandle>(null);
-
   const [naming, setNaming] = useState(false);
   const [chat, setChat] = useState<Chat>();
-
-
   const [selection, setSelection] = useState<SourceSelection>();
 
   const library = useDocuments(navigation.showDocuments);

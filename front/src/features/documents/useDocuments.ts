@@ -4,7 +4,7 @@ import { documentsApi } from "../../api/documents";
 import { DuplicateDocument } from "../../api/errors";
 import { queryKeys } from "../../api/queryKeys";
 import type { DocumentView, Message } from "../../api/types";
-import receiptUrl from "../../../demo-receipt.pdf?url&no-inline";
+import receiptUrl from "../../assets/demo-receipt.pdf?url&no-inline";
 import { describeUploadError } from "./documentErrors";
 import { countDocuments, documentFeedback } from "./documentStatus";
 

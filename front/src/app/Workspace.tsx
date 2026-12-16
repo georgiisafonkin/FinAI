@@ -49,11 +49,13 @@ export function Workspace() {
 
   function openChat(next?: Chat) {
     setNaming(false);
-    setChat(next);
     navigation.reset();
-    setSelection(undefined);
-    input.current?.clear();
-    ask.reset();
+    if (next?.id !== chat?.id) {
+      setChat(next);
+      setSelection(undefined);
+      input.current?.clear();
+      ask.reset();
+    }
 
     requestAnimationFrame(() => input.current?.focus());
   }

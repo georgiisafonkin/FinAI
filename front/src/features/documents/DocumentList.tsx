@@ -1,5 +1,4 @@
 import type { Ref } from "react";
-import { RequestError } from "../../api/errors";
 import { ErrorDetails } from "../../shared/ui/ErrorDetails";
 import { DocumentRow } from "./DocumentRow";
 import type { Documents } from "./useDocuments";
@@ -17,13 +16,8 @@ export function DocumentList({ model, unavailable, duplicateRow }: Props) {
       {unavailable && <p>Cannot connect to FinAI.</p>}
       {!unavailable && uploadError && (
         <div role="alert">
-          {uploadError instanceof RequestError &&
-          uploadError.code === "UNSUPPORTED_FILE"
-            ? "Choose a valid PDF and try again."
-            : uploadError.message}
-          {uploadError instanceof RequestError && (
-            <ErrorDetails code={uploadError.code} />
-          )}
+          {uploadError.message}
+          <ErrorDetails code={uploadError.code} />
         </div>
       )}
       {duplicateId && !duplicate && (
@@ -43,10 +37,7 @@ export function DocumentList({ model, unavailable, duplicateRow }: Props) {
       {!unavailable &&
         !indexing.isPending &&
         documents.data?.length === 0 && (
-          <p>
-            No documents yet. Upload a searchable PDF to get
-            started.
-          </p>
+          <p>No documents yet. Upload a searchable PDF to get started.</p>
         )}
       {documents.data?.map((doc) => (
         <DocumentRow

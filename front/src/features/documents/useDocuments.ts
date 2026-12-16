@@ -5,7 +5,8 @@ import { DuplicateDocument } from "../../api/errors";
 import { queryKeys } from "../../api/queryKeys";
 import type { DocumentView, Message } from "../../api/types";
 import receiptUrl from "../../../demo-receipt.pdf?url&no-inline";
-import { countDocuments } from "./documentStatus";
+import { describeUploadError } from "./documentErrors";
+import { countDocuments, documentFeedback } from "./documentStatus";
 
 type DocumentAction =
   | { type: "upload"; file: File }
@@ -44,7 +45,7 @@ export function useDocuments(showDocuments: () => void) {
         : false,
   });
   const docs = documents.data ?? [];
-  const { ready, pending, processing, failed } = countDocuments(docs);
+  const counts = countDocuments(docs);
   const duplicate = docs.find((doc) => doc.id === duplicateId);
   const sample = documents.data?.find((doc) => doc.id === sampleId);
   const indexing = useMutation({
@@ -107,32 +108,20 @@ export function useDocuments(showDocuments: () => void) {
       ? "Retrying indexing…"
       : "Uploading PDF…"
     : "";
-  const summary = [
-    transfer,
-    ready
-      ? `${ready} PDF${ready === 1 ? "" : "s"} ready for questions`
-      : "No PDFs ready for questions",
-    pending && `${pending} queued`,
-    processing && `${processing} indexing`,
-    failed && `${failed} failed`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  const feedback = documents.isLoading
-    ? "Checking PDFs…"
-    : documents.error
-      ? "Could not refresh PDFs. Check Documents."
-      : !docs.length && !transfer
-        ? "Upload a PDF and wait until it’s ready to ask questions."
-        : !ready && failed && !transfer
-          ? summary + ". Check Documents."
-          : summary;
-  const uploadError =
-    indexing.error instanceof DuplicateDocument ? null : indexing.error;
-
   return {
-    documents, indexing, deleteDocument, ready, feedback, sample, uploadError,
-    duplicate, duplicateId, setDuplicateId, file, documentsPanel, scroll,
+    documents,
+    indexing,
+    deleteDocument,
+    ready: counts.ready,
+    feedback: documentFeedback(counts, transfer, documents.isLoading, documents.error),
+    sample,
+    uploadError: describeUploadError(indexing.error),
+    duplicate,
+    duplicateId,
+    setDuplicateId,
+    file,
+    documentsPanel,
+    scroll,
     busy: indexing.isPending || deleteDocument.isPending,
     pickFile: () => file.current?.click(),
     upload: (file: File) => indexing.mutate({ type: "upload", file }),

@@ -19,3 +19,29 @@ export function countDocuments(docs: DocumentView[]) {
   for (const doc of docs) counts[doc.status]++;
   return counts;
 }
+
+export function documentFeedback(
+  counts: ReturnType<typeof countDocuments>,
+  transfer: string,
+  loading: boolean,
+  error: Error | null,
+) {
+  if (loading) return "Checking PDFs…";
+  if (error) return "Could not refresh PDFs. Check Documents.";
+  if (!transfer && !Object.values(counts).some(Boolean))
+    return "Upload a PDF and wait until it’s ready to ask questions.";
+
+  const { ready, pending, processing, failed } = counts;
+  const summary = [
+    transfer,
+    ready
+      ? `${ready} PDF${ready === 1 ? "" : "s"} ready for questions`
+      : "No PDFs ready for questions",
+    pending && `${pending} queued`,
+    processing && `${processing} indexing`,
+    failed && `${failed} failed`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return !ready && failed && !transfer ? summary + ". Check Documents." : summary;
+}

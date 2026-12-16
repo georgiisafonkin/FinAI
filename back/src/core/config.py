@@ -1,0 +1,94 @@
+from typing import Annotated, Literal, Self
+
+from pydantic import AnyHttpUrl, Field, SecretStr, StringConstraints, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import URL
+
+type Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+type Secret = Annotated[SecretStr, Field(min_length=1)]
+VECTOR_SIZE = 768
+
+
+class DatabaseSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env", extra="ignore", env_ignore_empty=True, hide_input_in_errors=True
+    )
+
+    postgres_host: Name = "127.0.0.1"
+    postgres_port: int = Field(5432, ge=1, le=65535)
+    postgres_db: Name = "finai"
+    postgres_user: Name = "finai"
+    postgres_password: Secret
+
+    @property
+    def database_url(self) -> URL:
+        return URL.create(
+            "postgresql+asyncpg",
+            username=self.postgres_user,
+            password=self.postgres_password.get_secret_value(),
+            host=self.postgres_host,
+            port=self.postgres_port,
+            database=self.postgres_db,
+        )
+
+
+class OriginSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
+    allowed_origins: list[str] = ["http://localhost:3000"]
+
+
+class Settings(DatabaseSettings):
+    minio_endpoint: Name = "127.0.0.1:9000"
+    minio_bucket: Name = "finai-pdfs"
+    minio_secure: bool = False
+    minio_access_key: Annotated[SecretStr, Field(min_length=3)]
+    minio_secret_key: Annotated[SecretStr, Field(min_length=8)]
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    llm_provider: Literal["google_genai"] = "google_genai"
+    llm_model: Name = "gemini-3.5-flash-lite"
+    llm_api_key: Secret
+    llm_max_tokens: int = Field(2000, ge=1, le=65536)
+    llm_temperature: float | None = Field(None, ge=0, le=2)
+    llm_base_url: AnyHttpUrl | None = None
+    llm_timeout_seconds: float = Field(60, gt=0, le=300)
+    llm_retries: int = Field(2, ge=0, le=5)
+
+    embedding_provider: Literal["google_genai"] = "google_genai"
+    embedding_model: Name = "gemini-embedding-2"
+    embedding_api_key: Secret
+    embedding_dimension: int = VECTOR_SIZE
+    embedding_base_url: AnyHttpUrl | None = None
+    embedding_timeout_seconds: float = Field(30, gt=0, le=300)
+    embedding_retries: int = Field(2, ge=0, le=5)
+    embedding_batch_size: int = Field(8, ge=1, le=32)
+
+    document_max_size_mb: int = Field(20, ge=1, le=100)
+    indexing_concurrency: int = Field(1, ge=1, le=4)
+    chunk_size: int = Field(1000, ge=1, le=4000)
+    chunk_overlap: int = Field(200, ge=0)
+    retrieval_top_k: int = Field(5, ge=1, le=50)
+    retrieval_min_score: float = Field(0.5, ge=-1, le=1)
+    chat_history_limit: int = Field(10, ge=0, le=50)
+    rag_max_context_tokens: int = Field(8000, ge=1, le=100000)
+
+    @model_validator(mode="after")
+    def check_settings(self) -> Self:
+        if self.chunk_overlap >= self.chunk_size:
+            raise ValueError("CHUNK_OVERLAP must be smaller than CHUNK_SIZE.")
+        if self.embedding_dimension != VECTOR_SIZE:
+            raise ValueError(
+                f"Use EMBEDDING_DIMENSION={VECTOR_SIZE} or migrate the vector column and reindex all documents."
+            )
+        if any(
+            not secret.get_secret_value().strip()
+            for secret in (
+                self.llm_api_key,
+                self.embedding_api_key,
+                self.minio_access_key,
+                self.minio_secret_key,
+                self.postgres_password,
+            )
+        ):
+            raise ValueError("Credentials must be nonblank.")
+        return self

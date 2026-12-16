@@ -444,10 +444,23 @@ textarea::placeholder {
   justify-content: center;
   flex-wrap: wrap;
 }
+.secondary,
+.suggestion {
+  border: 1px solid var(--line);
+  color: var(--green);
+  font-weight: 600;
+}
 .actions button:disabled {
   opacity: 1;
   background: var(--soft);
   color: var(--muted);
+}
+.suggestion {
+  background: var(--mint);
+}
+.welcome .sample {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .theme {
   flex: none;

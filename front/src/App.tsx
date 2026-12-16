@@ -9,6 +9,7 @@ import {
   Copy,
   Menu,
   MessageSquare,
+  ReceiptText,
   Unplug,
   Paperclip,
   Plus,
@@ -19,6 +20,7 @@ import {
   list,
   post,
   upload,
+  uploadSample,
   Unavailable,
   type Chat,
   type DocumentView,
@@ -27,6 +29,10 @@ import {
 } from "./api";
 
 import { ThemeSetting } from "./Theme";
+import receiptUrl from "../demo-receipt.pdf?url&no-inline";
+
+const sampleUpload = Symbol("sample");
+const question = "What is the total amount on this receipt?";
 const progress = {
   pending: "Pending",
   processing: "Processing…",
@@ -129,6 +135,7 @@ export default function App() {
   const menuRoot = useRef<HTMLDivElement>(null);
   const sourcesButton = useRef<HTMLButtonElement>(null);
   const closeSources = useRef<HTMLButtonElement>(null);
+  const [sampleId, setSampleId] = useState<string>();
   const [selection, setSelection] = useState<{
     message: string;
     filename: string;
@@ -166,13 +173,18 @@ export default function App() {
   const sidebar = drawer === "library";
   const showingSources = drawer === "sources";
 
+  const sample = documents.data?.find((doc) => doc.id === sampleId);
   const indexing = useMutation({
-    mutationFn: async (item: File | string) => {
+    mutationFn: async (item: File | string | typeof sampleUpload) => {
+      if (item === sampleUpload) return uploadSample(receiptUrl);
       if (typeof item === "string")
         return (await post<DocumentView>("documents/" + item + "/retry")).id;
       if (!/\.pdf$/i.test(item.name))
         throw new Error("Choose a searchable PDF file.");
       return (await upload(item)).id;
+    },
+    onSuccess: (id, item) => {
+      if (item === sampleUpload) setSampleId(id);
     },
     onSettled: () => client.invalidateQueries({ queryKey: ["documents"] }),
   });
@@ -285,6 +297,7 @@ export default function App() {
     if (ask.error instanceof Unavailable) ask.reset();
     void client.refetchQueries({ type: "active" });
   }
+  const uploadingSample = indexing.variables === sampleUpload;
   const uploadDisabled = unavailable || indexing.isPending;
   const canSend =
     !unavailable &&
@@ -438,7 +451,53 @@ export default function App() {
                     <Plus />
                     Upload PDF
                   </button>
+                  {!sample && (
+                    <button
+                      className="secondary"
+                      disabled={uploadDisabled}
+                      onClick={() => indexing.mutate(sampleUpload)}
+                    >
+                      <ReceiptText size={19} />
+                      {uploadingSample && indexing.isPending
+                        ? "Uploading sample…"
+                        : "Try a sample document"}
+                    </button>
+                  )}
                 </div>
+                {!unavailable && uploadingSample && indexing.error && (
+                  <p role="alert">{indexing.error.message}</p>
+                )}
+                {sample && (
+                  <div className="sample">
+                    <p role="status">
+                      {sample.filename} · {progress[sample.status]}
+                    </p>
+                    {sample.status === "ready" && (
+                      <button
+                        className="suggestion"
+                        disabled={unavailable}
+                        onClick={() => {
+                          setDraft(question);
+                          ask.mutate(question);
+                        }}
+                      >
+                        {question}
+                        <ArrowUp size={18} />
+                      </button>
+                    )}
+                    {sample.status === "failed" && (
+                      <p role="alert">
+                        {sample.failure_message}{" "}
+                        <button
+                          disabled={uploadDisabled}
+                          onClick={() => indexing.mutate(sample.id)}
+                        >
+                          Retry indexing
+                        </button>
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           {history.map((message) =>
@@ -574,14 +633,14 @@ export default function App() {
                   </div>
                   <div className="scroll">
                     {unavailable && <p>Cannot connect to FinAI.</p>}
-                    {indexing.isPending && (
+                    {indexing.isPending && !uploadingSample && (
                       <p role="status">
                         {typeof indexing.variables === "string"
                           ? "Retrying…"
                           : "Uploading…"}
                       </p>
                     )}
-                    {!unavailable && indexing.error && (
+                    {!unavailable && !uploadingSample && indexing.error && (
                       <p role="alert">{indexing.error.message}</p>
                     )}
                     {documents.isLoading && <p>Loading documents…</p>}

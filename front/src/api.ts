@@ -65,6 +65,20 @@ export function upload(file: File) {
   return request<DocumentView>("documents", { method: "POST", body });
 }
 
+export async function uploadSample(url: string): Promise<string> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("Could not load the sample PDF.");
+  const file = new File([await response.blob()], "demo-receipt.pdf", {
+    type: "application/pdf",
+  });
+  try {
+    return (await upload(file)).id;
+  } catch (error) {
+    if (error instanceof DuplicateDocument) return error.id;
+    throw error;
+  }
+}
+
 export function post<T>(
   path: string,
   data?: { title: string } | { content: string },

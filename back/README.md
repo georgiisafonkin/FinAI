@@ -22,8 +22,8 @@ Run all commands in this guide from `back/`. Copy `.env.example` to the ignored 
 | `LLM_BASE_URL`, `EMBEDDING_BASE_URL` | Optional overrides for the selected providers. GigaChat uses `https://api.giga.chat/v1`. Only use trusted endpoints because they receive authorization headers and data. |
 | `DOCUMENT_MAX_SIZE_MB`, `INDEXING_CONCURRENCY` | Default to 20 MiB per upload and one active index job. |
 | `CHUNK_SIZE`, `CHUNK_OVERLAP` | Default to 1,000 and 200 characters. Keep overlap smaller than chunk size. |
-| `RETRIEVAL_TOP_K`, `RETRIEVAL_MIN_SCORE` | Default to five results and a minimum cosine similarity of 0.5. Tune with known questions in both languages. |
-| `CHAT_HISTORY_LIMIT`, `RAG_MAX_CONTEXT_TOKENS` | Up to ten recent messages for follow-ups and an 8,000-token evidence budget. Serialized UTF-8 byte length gives a conservative estimate that can select fewer passages. |
+| `RETRIEVAL_TOP_K`, `RETRIEVAL_MIN_SCORE` | Default to five primary matches on the first pass and a minimum cosine similarity of 0.5. See [evidence selection](#evidence-selection) for neighboring chunks and the optional second pass. |
+| `CHAT_HISTORY_LIMIT`, `RAG_MAX_CONTEXT_TOKENS` | Up to ten recent messages for follow-ups and an estimated 8,000 tokens of serialized evidence per generation. Leave room in the model context for the question, instructions, schema and answer. |
 | `ALLOWED_ORIGINS`, `LOG_LEVEL` | Use a JSON array of frontend origins, initially `["http://localhost:3000"]`. Application logging defaults to `INFO`. Keep external tracing disabled. |
 
 ### GigaChat setup
@@ -180,12 +180,37 @@ Look for the first failed stage in the job. `document.index.failed` confirms the
 
 Application logs omit filenames, raw request paths, query strings, credentials, PDF text, prompts, chat content, model responses and exception messages. Keep raw Uvicorn access logs and SDK tracing disabled.
 
+## Evidence selection
+
+Migration `0004` builds a PostgreSQL GIN index over the existing chunk text. It preserves embeddings, document IDs and conversations. Compose runs it during startup. Native installations use `uv run alembic upgrade head`. Allow time and disk space to build the index before serving requests.
+
+1. The backend embeds the resolved question once. It searches by exact cosine similarity and by Russian and English full-text rank. Both searches require a ready document in the current workspace, the configured embedding space and the minimum cosine score.
+2. The backend combines the two rankings, favors matching years and gives other pages a chance before taking a third match from one page. It keeps up to `RETRIEVAL_TOP_K` primary matches. For the strongest three it also checks the previous and next chunks in the same document. Adjacent context can score below the threshold and can only accompany a selected primary match.
+3. Whole passages are packed into the evidence budget and presented in reading order within each document. The offline estimate accounts for English and Russian words, digits, punctuation and JSON metadata. Provider token counts can differ. The server assigns short citation IDs such as `source_1` for each generation. It resolves them against that exact set of passages to obtain original document IDs, filenames and pages.
+4. If the model reports insufficient support, the graph makes one wider search with the same vector and score threshold. It considers up to twice as many primary matches and checks neighbors of the first six. It calls the model again only if new evidence fits. This can add latency and generation charges. Provider failures and invalid citations do not trigger this second search.
+5. The structured response schema lists only the IDs supplied for that generation. If a supported answer omits citations or returns an unknown ID, the graph can make one fresh generation with the same evidence and an explicit citation reminder. This shares the second attempt with search expansion. Each turn allows at most two answer generations, plus any follow-up rewrite. The server validates the final citations, figures and units before saving the answer. A repeated citation failure returns an abstention with empty sources.
+
+For an unexpected abstention, follow the `request_id`. At `DEBUG`, compare `retrieval.match` with `rag.evidence.candidate` to see which pages fit. `rag.evidence.selected` shows the estimated cost. `rag.abstained` distinguishes a missing match, insufficient model support and rejected citations. Check `rag.citations.checked` for a specific reason such as `unknown_chunk_id`, `unsupported_unit` or `unsupported_figure`.
+
+### Refresh table extraction for one PDF
+
+Hybrid search works on existing chunks immediately. New uploads also repeat recognized column dates and scale labels across long tables. To apply the updated splitter to an existing ready document, replace the example ID and run the commands below from `back/`. This temporarily removes that PDF from search and consumes embedding quota. Its ID and historical citations are preserved.
+
+```bash
+DOCUMENT_ID=cb347201-e9d1-4de2-849e-3c32e4836f61
+docker compose --env-file .env -f deploy/docker/docker-compose.yml stop backend
+docker compose --env-file .env -f deploy/docker/docker-compose.yml run --rm backend python -m src.reindex --document-id "$DOCUMENT_ID"
+docker compose --env-file .env -f deploy/docker/docker-compose.yml up -d backend
+```
+
+For native execution, stop the worker, run `uv run python -m src.reindex --document-id "$DOCUMENT_ID"` and restart the worker. Omitting `--document-id` keeps the standard behavior of queueing only incompatible ready documents.
+
 ## Processing and recovery
 
 - The documents app hashes the single `file` field as it spools in bounded blocks. A durable upload intent tracks the independent MinIO write until the database commits the document. The database enforces workspace-wide hash uniqueness. Failed writes and losing races trigger cleanup.
 - FastAPI background tasks receive IDs. Indexing conditionally claims `pending` work, downloads a bounded temporary copy, checks the hash, extracts text with pdfplumber and splits pages with LangChain. A single text pass retains tables and nearby notes. Complex layouts can still lose column associations. Inspect cited pages when evaluating results.
 - Following the [GigaChat embedding guide](https://developers.sber.ru/docs/ru/gigachat/guides/embeddings), the adapter sends original passages and adds a retrieval instruction only to queries. It matches each vector to its input by index and validates the batch before storing it. Partial chunks stay invisible until publication. Deletion marks the record `deleting` first, so a delayed batch cannot publish it. Startup retries cleanup and requeues interrupted jobs, replacing partial chunks. In-process tasks have no durable scheduler. Restart the single process after interruption. Multiple workers or replicas would race recovery.
-- The chat service serializes turns per chat. LangGraph resolves likely follow-ups, embeds the query, searches eligible workspace chunks by exact cosine distance, selects evidence, generates structured text and validates citations. Only recent history is used to resolve references. The model receives current evidence for facts. No ready corpus means no provider call. No qualifying evidence skips final generation.
+- The chat service serializes turns per chat. LangGraph resolves follow-ups, searches eligible chunks, selects evidence, generates structured text and validates citations. Only recent history is used to resolve references. The model receives current evidence for facts. No ready corpus means no provider call. No qualifying evidence skips final generation.
 - The server checks IDs, numeric figures and common units against cited passages. These checks and the similarity threshold cannot prove semantic correctness. The assistant can abstain conservatively and cannot compute exhaustive totals across receipts.
 - The target is light load on 2 cores, 2 GB RAM and 64 GB disk. Keep one active index job. Allow space beyond the expected 5 GB of PDFs for temporary copies, extracted text, database indexes, write-ahead logs, container images and backups. A 2,560-dimensional float vector alone costs about 10 KiB per chunk. Exact scans grow with the chunk count. Monitor actual disk and memory use before increasing concurrency.
 

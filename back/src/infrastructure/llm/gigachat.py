@@ -43,10 +43,12 @@ class GigaChatGenerator:
                     request, response_format=schema, strict=True
                 )
             if reply.choices[0].finish_reason != "stop":
-                raise ProviderError()
+                raise ProviderError("incomplete_generation")
             return Generation(
                 value, reply.model, reply.usage.prompt_tokens, reply.usage.completion_tokens
             )
+        except ProviderError:
+            raise
         except Exception:
             raise ProviderError() from None
 

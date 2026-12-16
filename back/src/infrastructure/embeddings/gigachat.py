@@ -27,13 +27,15 @@ class GigaChatEmbeddings:
             async with self.slot, asyncio.timeout(self.deadline):
                 result = await self.client.aembeddings(texts, model=self.model)
             if result.model and result.model.partition(":")[0] != self.model:
-                raise ProviderError()
+                raise ProviderError("model_mismatch")
             ordered = sorted(result.data, key=lambda item: item.index)
             if len(ordered) != len(texts) or any(
                 item.index != index for index, item in enumerate(ordered)
             ):
-                raise ProviderError()
+                raise ProviderError("invalid_embedding_indices")
             return [normalize(item.embedding, self.dimension) for item in ordered]
+        except ProviderError:
+            raise
         except Exception:
             raise ProviderError() from None
 

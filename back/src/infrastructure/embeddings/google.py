@@ -37,8 +37,10 @@ class GoogleEmbeddings:
                     config=types.EmbedContentConfig(output_dimensionality=self.dimension),
                 )
             if not result.embeddings or len(result.embeddings) != len(items):
-                raise ProviderError()
+                raise ProviderError("embedding_count_mismatch")
             return [normalize(item.values, self.dimension) for item in result.embeddings]
+        except ProviderError:
+            raise
         except Exception:
             raise ProviderError() from None
 

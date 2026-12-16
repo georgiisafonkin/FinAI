@@ -96,11 +96,11 @@ export function DocumentsMenu({
                 <X size={17} />
               </button>
             </div>
-              <DocumentList
-                model={model}
-                unavailable={unavailable}
-                duplicateRow={duplicateRow}
-              />
+            <DocumentList
+              model={model}
+              unavailable={unavailable}
+              duplicateRow={duplicateRow}
+            />
           </section>
         )}
       </div>

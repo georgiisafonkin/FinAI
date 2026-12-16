@@ -275,6 +275,35 @@ h1,
 header button {
   font-size: 0.88rem;
 }
+header:has(.chatTitle) {
+  height: auto;
+  min-height: clamp(64px, 9.8vh, 98px);
+  padding-block: 10px;
+}
+.chatTitle {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+}
+.chatTitle input {
+  min-width: 0;
+  font: inherit;
+  font-weight: 600;
+  padding: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.chatTitle button {
+  padding: 9px 12px;
+}
+.chatTitle p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
 .thread {
   padding: var(--pad);
   flex: 1;
@@ -355,13 +384,13 @@ article img {
 .citations button[aria-pressed="true"] svg {
   color: var(--green);
 }
-form {
+.composer {
   margin: 12px var(--pad) var(--pad);
   border: 1px solid var(--border);
   padding: 14px;
   border-radius: 17px;
 }
-form:focus-within {
+.composer:focus-within {
   border-color: var(--green);
   box-shadow: 0 0 0 2px #067a4014;
 }
@@ -609,7 +638,7 @@ th {
   .reply {
     font-size: 1.05rem;
   }
-  form {
+  .composer {
     margin: 8px;
     padding: 10px;
   }

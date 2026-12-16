@@ -15,7 +15,7 @@ Open [localhost:3000](http://localhost:3000). Vite proxies `/api` to the local b
 2. Watch the status change from **Pending** or **Processing** to **Ready**. The list refreshes every 2.5 seconds during indexing. Use the refresh icon next to **Documents** for a manual update.
 3. Select **What is the total amount on this receipt?** to submit the question. For a custom question, press Enter to send or Shift+Enter for a new line.
 4. **Sources** shows the latest answer’s citations by filename and page. Click a citation to focus its entry. On narrow screens, open the drawer with **Sources** and close it with Escape or the close button.
-5. Choose **New chat** or reopen an existing chat under **Recent chats**. The server stores conversations. The first question supplies the title, limited to 80 characters.
+5. Choose **New chat** to edit the selected default title in the header. Press Enter or **Save** to create the chat with a nonblank title of up to 200 characters, even with no ready PDFs. Escape or **Cancel** discards the draft. The API only accepts titles at creation. Sending a question without selecting a chat still creates one using the first 80 characters of the question. Reopen conversations under **Recent chats**.
 6. Use the trash icon beside a chat or document and confirm deletion. Deleting a chat removes its history. Deleting a document affects the shared workspace and marks its earlier citations as deleted.
 
 ## Preferences and connection

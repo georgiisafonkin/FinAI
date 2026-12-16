@@ -103,12 +103,86 @@ function pages(source: Source) {
   );
 }
 
+function ChatTitleForm({
+  pending,
+  error,
+  onSave,
+  onCancel,
+}: {
+  pending: boolean;
+  error: Error | null;
+  onSave: (title: string) => void;
+  onCancel: () => void;
+}) {
+  const field = useRef<HTMLInputElement>(null);
+  const [title, setTitle] = useState("New chat");
+  const [invalid, setInvalid] = useState(false);
+  useEffect(() => {
+    field.current?.focus();
+    field.current?.select();
+  }, []);
+  const message = invalid
+    ? "Enter a nonblank title of up to 200 characters without null characters."
+    : error && (error.message || "Could not connect to FinAI. Try again.");
+  return (
+    <form
+      className="chatTitle"
+      aria-label="Create chat"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+          event.stopPropagation();
+          if (!pending) onCancel();
+        }
+      }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (pending) return;
+        if (
+          !title.trim() ||
+          title.includes("\0") ||
+          Array.from(title).length > 200
+        ) {
+          setInvalid(true);
+          field.current?.focus();
+          return;
+        }
+        onSave(title);
+      }}
+    >
+      <input
+        ref={field}
+        aria-label="Chat title"
+        value={title}
+        aria-invalid={invalid}
+        aria-describedby={message ? "titleError" : undefined}
+        readOnly={pending}
+        onChange={(event) => {
+          setTitle(event.target.value);
+          setInvalid(false);
+        }}
+      />
+      <button className="primary" type="submit" disabled={pending}>
+        Save
+      </button>
+      <button type="button" disabled={pending} onClick={onCancel}>
+        Cancel
+      </button>
+      {message && (
+        <p role="alert" id="titleError">
+          {message}
+        </p>
+      )}
+    </form>
+  );
+}
+
 export default function App() {
   const client = useQueryClient();
   const file = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const thread = useRef<HTMLDivElement>(null);
   const selectedCard = useRef<HTMLButtonElement>(null);
+  const [naming, setNaming] = useState(false);
   const [chat, setChat] = useState<Chat>();
   const [draft, setDraft] = useState("");
   const [drawer, setDrawer] = useState<"library" | "sources">();
@@ -293,6 +367,7 @@ export default function App() {
   }, [menu, drawer]);
 
   function openChat(next?: Chat) {
+    setNaming(false);
     setChat(next);
     setDrawer(undefined);
     setMenu(undefined);
@@ -326,6 +401,7 @@ export default function App() {
   const canSend =
     ready > 0 &&
     !unavailable &&
+    !naming &&
     !!draft.trim() &&
     !busy &&
     !(chat && (messages.isLoading || !messages.data));
@@ -372,15 +448,19 @@ export default function App() {
         </div>
         <button
           className="new"
-          disabled={busy || unavailable}
-          onClick={() => create.mutate("New chat")}
+          disabled={busy || unavailable || naming}
+          onClick={() => {
+            create.reset();
+            setDrawer(undefined);
+            setMenu(undefined);
+            setNaming(true);
+          }}
         >
           <Plus />
           New chat
         </button>
         <section className="recent">
           <h2>Recent chats</h2>
-          {create.error && <p role="alert">{create.error.message}</p>}
           {deleteChat.error && <p role="alert">{deleteChat.error.message}</p>}
           <div className="scroll">
             {chats.isLoading && <p>Loading chats…</p>}
@@ -438,25 +518,42 @@ export default function App() {
       </aside>
       <main inert={!!drawer}>
         <header>
-          <button
-            className="mobile"
-            aria-label="Open workspace"
+          {naming ? (
+            <ChatTitleForm
+              pending={create.isPending}
+              error={create.error}
+              onSave={(title) => create.mutate(title)}
+              onCancel={() => {
+                setNaming(false);
+                requestAnimationFrame(() => {
+                  if (document.activeElement === document.body)
+                    input.current?.focus();
+                });
+              }}
+            />
+          ) : (
+            <>
+              <button
+                className="mobile"
+                aria-label="Open workspace"
             onClick={() => setDrawer("library")}
-          >
-            <Menu />
-          </button>
-          <h1 className="truncate" title={chat?.title}>
-            {chat?.title ?? "New chat"}
-          </h1>
-          <button
+              >
+                <Menu />
+              </button>
+              <h1 className="truncate" title={chat?.title}>
+                {chat?.title ?? "New chat"}
+              </h1>
+              <button
             ref={sourcesButton}
             className="drawerControl"
-            aria-expanded={showingSources}
-            aria-controls="sources"
+                aria-expanded={showingSources}
+                aria-controls="sources"
             onClick={() => setDrawer("sources")}
-          >
-            <Files size={18} /> Sources
-          </button>
+              >
+                <Files size={18} /> Sources
+              </button>
+            </>
+          )}
         </header>
         {unavailable && (
           <div className="connection" role="alert">
@@ -521,7 +618,7 @@ export default function App() {
                     {sample.status === "ready" && (
                       <button
                         className="suggestion"
-                        disabled={unavailable}
+                        disabled={unavailable || naming}
                         onClick={() => {
                           setDraft(question);
                           ask.mutate(question);
@@ -602,6 +699,7 @@ export default function App() {
           </p>
         )}
         <form
+          className="composer"
           onSubmit={(event) => {
             event.preventDefault();
             if (canSend) ask.mutate(draft);
@@ -614,7 +712,7 @@ export default function App() {
             maxLength={4000}
             rows={2}
             value={busy ? "" : draft}
-            disabled={busy}
+            disabled={busy || naming}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { documentsApi } from "../../api/documents";
 import { DuplicateDocument } from "../../api/errors";
@@ -27,15 +27,17 @@ async function indexDocument(action: DocumentAction) {
 }
 
 export function useDocuments(
+  open: boolean,
   showDocuments: () => void,
   onDeleteSettled: (id: string, error: Error | null) => Promise<void>,
 ) {
   const client = useQueryClient();
-  const file = useRef<HTMLInputElement>(null);
-  const documentsPanel = useRef<HTMLElement>(null);
-  const scroll = useRef<HTMLDivElement>(null);
   const [duplicateId, setDuplicateId] = useState<string>();
   const [sampleId, setSampleId] = useState<string>();
+
+  useEffect(() => {
+    if (!open) setDuplicateId(undefined);
+  }, [open]);
 
   const documents = useQuery({
     queryKey: queryKeys.documents,
@@ -49,14 +51,12 @@ export function useDocuments(
   });
   const docs = documents.data ?? [];
   const counts = countDocuments(docs);
-  const duplicate = docs.find((doc) => doc.id === duplicateId);
   const sample = documents.data?.find((doc) => doc.id === sampleId);
   const indexing = useMutation({
     mutationFn: indexDocument,
     onMutate: () => {
       setDuplicateId(undefined);
       showDocuments();
-      documentsPanel.current?.focus();
     },
     onError: (error, item) => {
       if (error instanceof DuplicateDocument) {
@@ -72,7 +72,6 @@ export function useDocuments(
         result,
         ...docs.filter((doc) => doc.id !== result.id),
       ]);
-      scroll.current?.scrollTo(0, 0);
     },
     onSettled: () => {
       void client.invalidateQueries({ queryKey: queryKeys.documents });
@@ -84,7 +83,6 @@ export function useDocuments(
     onSuccess: (_, id) => {
       if (id === sampleId) setSampleId(undefined);
       if (id === duplicateId) setDuplicateId(undefined);
-      documentsPanel.current?.focus();
     },
     onSettled: (_, error, id) =>
       Promise.all([
@@ -105,19 +103,26 @@ export function useDocuments(
     ready: counts.ready,
     feedback: documentFeedback(counts, transfer, documents.isLoading, documents.error),
     sample,
-    uploadError: describeUploadError(indexing.error),
-    duplicate,
-    duplicateId,
-    setDuplicateId,
-    file,
-    documentsPanel,
-    scroll,
-    busy: indexing.isPending || deleteDocument.isPending,
-    pickFile: () => file.current?.click(),
-    upload: (file: File) => indexing.mutate({ type: "upload", file }),
     uploadSample: () => indexing.mutate({ type: "sample" }),
-    retry: (documentId: string) => indexing.mutate({ type: "retry", documentId }),
+    busy: indexing.isPending || deleteDocument.isPending,
+    menu: {
+      items: documents.data,
+      duplicateId,
+      status: {
+        duplicateFound: !!duplicateId && docs.some((doc) => doc.id === duplicateId),
+        loading: documents.isLoading,
+        refreshing: documents.isFetching,
+        transferring: indexing.isPending,
+        error: documents.error,
+        uploadError: describeUploadError(indexing.error),
+        deleteError: deleteDocument.error,
+      },
+      indexed: indexing.isSuccess,
+      deleted: deleteDocument.isSuccess,
+      refresh: () => documents.refetch(),
+      upload: (file: File) => indexing.mutate({ type: "upload", file }),
+      retry: (documentId: string) => indexing.mutate({ type: "retry", documentId }),
+      remove: deleteDocument.mutate,
+    },
   };
 }
-
-export type Documents = ReturnType<typeof useDocuments>;

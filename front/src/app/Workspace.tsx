@@ -28,10 +28,13 @@ export function Workspace() {
   const [selection, setSelection] = useState<SourceSelection>();
 
   const client = useQueryClient();
-  const library = useDocuments(navigation.showDocuments, (id, error) =>
-    reconcileDeletion(client, id, error),
+  const file = useRef<HTMLInputElement>(null);
+  const library = useDocuments(
+    navigation.documents.open,
+    navigation.showDocuments,
+    (id, error) => reconcileDeletion(client, id, error),
   );
-  const { documents, indexing, deleteDocument, ready, feedback, sample, pickFile } = library;
+  const { documents, indexing, deleteDocument, ready, feedback, sample } = library;
   const { chats, create, deleteChat, createForQuestion } = useChats(chat, openChat);
   const { messages, ask } = useMessages({
     chat,
@@ -150,7 +153,7 @@ export function Workspace() {
         >
           <WelcomeScreen
             uploadDisabled={uploadDisabled}
-            pickFile={pickFile}
+            pickFile={() => file.current?.click()}
             sample={sample}
             uploadSample={library.uploadSample}
             canSend={canSend}
@@ -171,7 +174,9 @@ export function Workspace() {
           onSend={ask.mutate}
         >
           <DocumentsMenu
-            model={library}
+            file={file}
+            disabled={uploadDisabled}
+            {...library.menu}
             unavailable={unavailable}
             {...navigation.documents}
           />

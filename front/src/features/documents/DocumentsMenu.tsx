@@ -1,11 +1,13 @@
-import { useEffect, useRef, type Ref } from "react";
+import { useEffect, useRef, type Ref, type RefObject } from "react";
 import { ChevronDown, Paperclip, Plus, RefreshCw, X } from "lucide-react";
-import { DocumentList } from "./DocumentList";
-import type { Documents } from "./useDocuments";
+import { DocumentList, type DocumentListProps } from "./DocumentList";
 
-interface Props {
-  model: Documents;
-  unavailable: boolean;
+interface Props extends DocumentListProps {
+  file: RefObject<HTMLInputElement | null>;
+  indexed: boolean;
+  deleted: boolean;
+  refresh: () => void;
+  upload: (file: File) => void;
   open: boolean;
   menuRoot: Ref<HTMLDivElement>;
   documentsButton: Ref<HTMLButtonElement>;
@@ -14,20 +16,29 @@ interface Props {
 }
 
 export function DocumentsMenu({
-  model, unavailable, open, menuRoot, documentsButton, toggle, dismissDocuments,
+  items, disabled, duplicateId, retry, remove, file, status, indexed, deleted, refresh,
+  upload, unavailable, open, menuRoot, documentsButton, toggle, dismissDocuments,
 }: Props) {
-  const { file, documents, documentsPanel, duplicate, setDuplicateId, pickFile } = model;
+  const documentsPanel = useRef<HTMLElement>(null);
   const duplicateRow = useRef<HTMLDivElement>(null);
-  const count = documents.data?.length ?? 0;
+  const scroll = useRef<HTMLDivElement>(null);
+  const { transferring, refreshing } = status;
+  const count = items?.length ?? 0;
+
   useEffect(() => {
-    if (!open) {
-      setDuplicateId(undefined);
-      return;
-    }
+    if (!open) return;
     const target = duplicateRow.current ?? documentsPanel.current;
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "nearest" });
-  }, [open, duplicate?.id, setDuplicateId, documentsPanel]);
+  }, [open, duplicateId, status.duplicateFound]);
+
+  useEffect(() => {
+    if (transferring || deleted) documentsPanel.current?.focus();
+  }, [transferring, deleted]);
+
+  useEffect(() => {
+    if (indexed) scroll.current?.scrollTo(0, 0);
+  }, [indexed]);
 
   return (
     <>
@@ -39,7 +50,7 @@ export function DocumentsMenu({
         onChange={(event) => {
           const chosen = event.target.files?.[0];
           if (chosen) {
-            model.upload(chosen);
+            upload(chosen);
           }
           event.target.value = "";
         }}
@@ -72,18 +83,18 @@ export function DocumentsMenu({
               <button
                 type="button"
                 title="Refresh documents"
-                onClick={() => documents.refetch()}
+                onClick={refresh}
               >
                 <RefreshCw
                   size={15}
-                  className={documents.isFetching ? "spin" : ""}
+                  className={refreshing ? "spin" : ""}
                 />
               </button>
               <button
                 className="upload"
                 type="button"
-                disabled={unavailable || model.busy}
-                onClick={pickFile}
+                disabled={disabled}
+                onClick={() => file.current?.click()}
               >
                 <Plus size={17} />
                 Upload PDF
@@ -96,11 +107,18 @@ export function DocumentsMenu({
                 <X size={17} />
               </button>
             </div>
-            <DocumentList
-              model={model}
-              unavailable={unavailable}
-              duplicateRow={duplicateRow}
-            />
+            <div className="scroll" ref={scroll}>
+              <DocumentList
+                status={status}
+                unavailable={unavailable}
+                items={items}
+                disabled={disabled}
+                duplicateId={duplicateId}
+                duplicateRow={duplicateRow}
+                retry={retry}
+                remove={remove}
+              />
+            </div>
           </section>
         )}
       </div>

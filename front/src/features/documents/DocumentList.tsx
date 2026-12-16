@@ -1,18 +1,32 @@
 import type { Ref } from "react";
+import type { DocumentView } from "../../api/types";
 import { ErrorDetails } from "../../shared/ui/ErrorDetails";
 import { DocumentRow } from "./DocumentRow";
-import type { Documents } from "./useDocuments";
 
-interface Props {
-  model: Documents;
+export interface DocumentListProps {
+  status: {
+    duplicateFound: boolean;
+    loading: boolean;
+    refreshing: boolean;
+    transferring: boolean;
+    error: Error | null;
+    uploadError: { code: string | null; message: string } | null;
+    deleteError: Error | null;
+  };
   unavailable: boolean;
-  duplicateRow: Ref<HTMLDivElement>;
+  items?: DocumentView[];
+  disabled: boolean;
+  duplicateId?: string;
+  retry: (id: string) => void;
+  remove: (id: string) => void;
 }
 
-export function DocumentList({ model, unavailable, duplicateRow }: Props) {
-  const { documents, duplicate, duplicateId, indexing, deleteDocument, uploadError } = model;
+export function DocumentList({
+  status, unavailable, items, disabled, duplicateId, retry, remove, duplicateRow,
+}: DocumentListProps & { duplicateRow: Ref<HTMLDivElement> }) {
+  const { loading, refreshing, transferring, error, uploadError, deleteError } = status;
   return (
-    <div className="scroll" ref={model.scroll}>
+    <>
       {unavailable && <p>Cannot connect to FinAI.</p>}
       {!unavailable && uploadError && (
         <div role="alert">
@@ -20,36 +34,36 @@ export function DocumentList({ model, unavailable, duplicateRow }: Props) {
           <ErrorDetails code={uploadError.code} />
         </div>
       )}
-      {duplicateId && !duplicate && (
+      {duplicateId && !status.duplicateFound && (
         <p role="status">
-          {documents.isFetching
+          {refreshing
             ? "Finding existing PDF…"
             : "PDF already uploaded. Refresh Documents to check its status."}
         </p>
       )}
-      {deleteDocument.error && (
-        <p role="alert">{deleteDocument.error.message}</p>
+      {deleteError && (
+        <p role="alert">{deleteError.message}</p>
       )}
-      {documents.isLoading && <p>Loading documents…</p>}
-      {!unavailable && documents.error && (
-        <p role="alert">{documents.error.message}</p>
+      {loading && <p>Loading documents…</p>}
+      {!unavailable && error && (
+        <p role="alert">{error.message}</p>
       )}
       {!unavailable &&
-        !indexing.isPending &&
-        documents.data?.length === 0 && (
+        !transferring &&
+        items?.length === 0 && (
           <p>No documents yet. Upload a searchable PDF to get started.</p>
         )}
-      {documents.data?.map((doc) => (
+      {items?.map((doc) => (
         <DocumentRow
           key={doc.id}
           doc={doc}
           duplicate={doc.id === duplicateId}
           ref={doc.id === duplicateId ? duplicateRow : null}
-          disabled={unavailable || model.busy}
-          onRetry={() => model.retry(doc.id)}
-          onDelete={() => deleteDocument.mutate(doc.id)}
+          disabled={disabled}
+          onRetry={() => retry(doc.id)}
+          onDelete={() => remove(doc.id)}
         />
       ))}
-    </div>
+    </>
   );
 }

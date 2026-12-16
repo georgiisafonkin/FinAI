@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   Files,
+  Settings,
   Copy,
   Menu,
   MessageSquare,
@@ -25,6 +26,7 @@ import {
   type Source,
 } from "./api";
 
+import { ThemeSetting } from "./Theme";
 const progress = {
   pending: "Pending",
   processing: "Processing…",
@@ -360,6 +362,20 @@ export default function App() {
             ))}
           </div>
         </section>
+        <div className="settings" ref={menu === "settings" ? menuRoot : null}>
+          <button
+            aria-expanded={menu === "settings"}
+            aria-controls="preferences"
+            onClick={() =>
+              setMenu(menu === "settings" ? undefined : "settings")
+            }
+          >
+            <Settings /> Settings
+          </button>
+          <div id="preferences" hidden={menu !== "settings"}>
+            <ThemeSetting />
+          </div>
+        </div>
       </aside>
       <main inert={!!drawer}>
         <header>

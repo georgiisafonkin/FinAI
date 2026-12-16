@@ -3,48 +3,37 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUp,
   Check,
-  ChevronDown,
   Files,
   Settings,
   Menu,
   MessageSquare,
   ReceiptText,
   Unplug,
-  Paperclip,
   Plus,
-  RefreshCw,
   Trash2,
   X,
 } from "lucide-react";
 import { chatsApi } from "./api/chats";
-import { documentsApi } from "./api/documents";
 import { messagesApi } from "./api/messages";
 import { queryKeys } from "./api/queryKeys";
-import { DuplicateDocument, RequestError, Unavailable } from "./api/errors";
-import type { Chat, DocumentView, Message } from "./api/types";
+import { Unavailable } from "./api/errors";
+import type { Chat, Message } from "./api/types";
 import { ChatTitleForm } from "./features/chats/ChatTitleForm";
 import { titleFromQuestion } from "./features/chats/chatTitle";
-import { countDocuments, progress } from "./features/documents/documentStatus";
-import { failureAdvice } from "./features/documents/documentErrors";
+import { DocumentsMenu } from "./features/documents/DocumentsMenu";
+import { useDocuments } from "./features/documents/useDocuments";
 import { CopyAnswer } from "./features/messages/CopyAnswer";
 import { citation, pages } from "./features/sources/sourceFormat";
 import { PdfIcon } from "./shared/ui/PdfIcon";
-import { ErrorDetails } from "./shared/ui/ErrorDetails";
 import { ThemeSetting } from "./Theme";
-import receiptUrl from "../demo-receipt.pdf?url&no-inline";
 
-const sampleUpload = Symbol("sample");
 const question = "What is the total amount on this receipt?";
 
 export default function App() {
   const client = useQueryClient();
   const documentsButton = useRef<HTMLButtonElement>(null);
-  const documentsPanel = useRef<HTMLElement>(null);
-  const duplicateRow = useRef<HTMLDivElement>(null);
   const drawerTrigger = useRef<HTMLButtonElement>(null);
   const closeWorkspace = useRef<HTMLButtonElement>(null);
-  const [duplicateId, setDuplicateId] = useState<string>();
-  const file = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const thread = useRef<HTMLDivElement>(null);
   const selectedCard = useRef<HTMLButtonElement>(null);
@@ -55,25 +44,13 @@ export default function App() {
   const [menu, setMenu] = useState<"settings" | "documents">();
   const menuRoot = useRef<HTMLDivElement>(null);
   const closeSources = useRef<HTMLButtonElement>(null);
-  const [sampleId, setSampleId] = useState<string>();
   const [selection, setSelection] = useState<{
     message: string;
     documentId: string;
   }>();
 
-  const documents = useQuery({
-    queryKey: queryKeys.documents,
-    queryFn: ({ signal }) => documentsApi.list(signal),
-    refetchInterval: (query) =>
-      query.state.data?.some((doc) =>
-        ["pending", "processing", "deleting"].includes(doc.status),
-      )
-        ? 2500
-        : false,
-  });
-  const docs = documents.data ?? [];
-  const { ready, pending, processing, failed } = countDocuments(docs);
-  const duplicate = docs.find((doc) => doc.id === duplicateId);
+  const library = useDocuments(() => setMenu("documents"));
+  const { documents, indexing, deleteDocument, ready, feedback, sample, pickFile } = library;
   const chats = useQuery({
     queryKey: queryKeys.chats,
     queryFn: ({ signal }) => chatsApi.list(signal),
@@ -92,42 +69,6 @@ export default function App() {
     current?.id === selection?.message ? selection?.documentId : undefined;
   const sidebar = drawer === "library";
   const showingSources = drawer === "sources";
-
-  const sample = documents.data?.find((doc) => doc.id === sampleId);
-  const indexing = useMutation({
-    mutationFn: async (item: File | string | typeof sampleUpload) => {
-      if (item === sampleUpload) return documentsApi.uploadSample(receiptUrl);
-      if (typeof item === "string")
-        return documentsApi.retry(item);
-      if (!/\.pdf$/i.test(item.name))
-        throw new Error("Choose a searchable PDF file.");
-      return documentsApi.upload(item);
-    },
-    onMutate: () => {
-      setDuplicateId(undefined);
-      setMenu("documents");
-      documentsPanel.current?.focus();
-    },
-    onError: (error, item) => {
-      if (error instanceof DuplicateDocument) {
-        if (item === sampleUpload) setSampleId(error.id);
-        setDuplicateId(error.id);
-        setMenu("documents");
-      }
-    },
-    onSuccess: async (result, item) => {
-      if (item === sampleUpload) setSampleId(result.id);
-      await client.cancelQueries({ queryKey: queryKeys.documents });
-      client.setQueryData<DocumentView[]>(queryKeys.documents, (docs = []) => [
-        result,
-        ...docs.filter((doc) => doc.id !== result.id),
-      ]);
-      documentsPanel.current?.querySelector(".scroll")?.scrollTo(0, 0);
-    },
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.documents });
-    },
-  });
 
   async function createChat(title: string) {
     const created = await chatsApi.create(title);
@@ -150,23 +91,6 @@ export default function App() {
     },
     onSettled: () => client.invalidateQueries({ queryKey: queryKeys.chats }),
   });
-  const deleteDocument = useMutation({
-    mutationFn: documentsApi.remove,
-    onSuccess: (_, id) => {
-      if (id === sampleId) setSampleId(undefined);
-      if (id === duplicateId) setDuplicateId(undefined);
-      documentsPanel.current?.focus();
-    },
-    onSettled: () =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: queryKeys.documents }),
-        client.invalidateQueries({
-          queryKey: queryKeys.messages.all,
-          refetchType: "all",
-        }),
-      ]),
-  });
-
   const ask = useMutation({
     mutationFn: async (content: string) => {
       let target = chat;
@@ -212,15 +136,6 @@ export default function App() {
     if (sidebar) closeWorkspace.current?.focus();
   }, [sidebar]);
 
-  useEffect(() => {
-    if (menu !== "documents") {
-      setDuplicateId(undefined);
-      return;
-    }
-    const target = duplicateRow.current ?? documentsPanel.current;
-    target?.focus({ preventScroll: true });
-    target?.scrollIntoView({ block: "nearest" });
-  }, [menu, duplicate?.id]);
 
   function dismissDocuments() {
     setMenu(undefined);
@@ -328,35 +243,7 @@ export default function App() {
     }
     void client.refetchQueries({ type: "active" });
   }
-  const transfer = indexing.isPending
-    ? typeof indexing.variables === "string"
-      ? "Retrying indexing…"
-      : "Uploading PDF…"
-    : "";
-  const summary = [
-    transfer,
-    ready
-      ? `${ready} PDF${ready === 1 ? "" : "s"} ready for questions`
-      : "No PDFs ready for questions",
-    pending && `${pending} queued`,
-    processing && `${processing} indexing`,
-    failed && `${failed} failed`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  const feedback = documents.isLoading
-    ? "Checking PDFs…"
-    : documents.error
-      ? "Could not refresh PDFs. Check Documents."
-      : !docs.length && !transfer
-        ? "Upload a PDF and wait until it’s ready to ask questions."
-        : !ready && failed && !transfer
-          ? summary + ". Check Documents."
-          : summary;
-  const uploadError =
-    indexing.error instanceof DuplicateDocument ? null : indexing.error;
-  const uploadDisabled =
-    unavailable || indexing.isPending || deleteDocument.isPending;
+  const uploadDisabled = unavailable || library.busy;
   const canSend =
     ready > 0 &&
     !unavailable &&
@@ -364,7 +251,7 @@ export default function App() {
     !!draft.trim() &&
     !busy &&
     !(chat && (messages.isLoading || !messages.data));
-  const pickFile = () => file.current?.click();
+
 
   return (
     <div
@@ -374,19 +261,7 @@ export default function App() {
         (sidebar ? " browsing" : "")
       }
     >
-      <input
-        hidden
-        type="file"
-        accept=".pdf,application/pdf"
-        ref={file}
-        onChange={(event) => {
-          const chosen = event.target.files?.[0];
-          if (chosen) {
-            indexing.mutate(chosen);
-          }
-          event.target.value = "";
-        }}
-      />
+
       <button
         className="backdrop"
         tabIndex={-1}
@@ -557,7 +432,7 @@ export default function App() {
                     <button
                       className="secondary"
                       disabled={uploadDisabled}
-                      onClick={() => indexing.mutate(sampleUpload)}
+                      onClick={library.uploadSample}
                     >
                       <ReceiptText size={19} />
                       Try a sample document
@@ -663,160 +538,15 @@ export default function App() {
             }}
           />
           <div className="toolbar">
-            <div
-              className="documentMenu"
-              ref={menu === "documents" ? menuRoot : null}
-            >
-              <button
-                type="button"
-                ref={documentsButton}
-                aria-controls="documents"
-                aria-expanded={menu === "documents"}
-                onClick={() =>
-                  setMenu(menu === "documents" ? undefined : "documents")
-                }
-              >
-                <Paperclip size={20} />
-                Documents{docs.length > 0 && " (" + docs.length + ")"}
-                <ChevronDown size={16} />
-              </button>
-              {menu === "documents" && (
-                <section
-                  id="documents"
-                  aria-label="Documents"
-                  ref={documentsPanel}
-                  tabIndex={-1}
-                  className="documents"
-                >
-                  <div className="sectionHead">
-                    <h2>Documents</h2>
-                    <button
-                      type="button"
-                      title="Refresh documents"
-                      onClick={() => documents.refetch()}
-                    >
-                      <RefreshCw
-                        size={15}
-                        className={documents.isFetching ? "spin" : ""}
-                      />
-                    </button>
-                    <button
-                      className="upload"
-                      type="button"
-                      disabled={uploadDisabled}
-                      onClick={pickFile}
-                    >
-                      <Plus size={17} />
-                      Upload PDF
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Close documents"
-                      onClick={dismissDocuments}
-                    >
-                      <X size={17} />
-                    </button>
-                  </div>
-                  <div className="scroll">
-                    {unavailable && <p>Cannot connect to FinAI.</p>}
-                    {!unavailable && uploadError && (
-                      <div role="alert">
-                        {uploadError instanceof RequestError &&
-                        uploadError.code === "UNSUPPORTED_FILE"
-                          ? "Choose a valid PDF and try again."
-                          : uploadError.message}
-                        {uploadError instanceof RequestError && (
-                          <ErrorDetails code={uploadError.code} />
-                        )}
-                      </div>
-                    )}
-                    {duplicateId && !duplicate && (
-                      <p role="status">
-                        {documents.isFetching
-                          ? "Finding existing PDF…"
-                          : "PDF already uploaded. Refresh Documents to check its status."}
-                      </p>
-                    )}
-                    {deleteDocument.error && (
-                      <p role="alert">{deleteDocument.error.message}</p>
-                    )}
-                    {documents.isLoading && <p>Loading documents…</p>}
-                    {!unavailable && documents.error && (
-                      <p role="alert">{documents.error.message}</p>
-                    )}
-                    {!unavailable &&
-                      !indexing.isPending &&
-                      documents.data?.length === 0 && (
-                        <p>
-                          No documents yet. Upload a searchable PDF to get
-                          started.
-                        </p>
-                      )}
-                    {documents.data?.map((doc) => (
-                      <div
-                        className={
-                          doc.id === duplicateId
-                            ? "document duplicate"
-                            : "document"
-                        }
-                        key={doc.id}
-                        tabIndex={-1}
-                        ref={doc.id === duplicateId ? duplicateRow : null}
-                      >
-                        <PdfIcon />
-                        <div>
-                          {doc.id === duplicateId && (
-                            <strong role="status">Already uploaded</strong>
-                          )}
-                          <div title={doc.filename}>{doc.filename}</div>
-                          <small className={doc.status}>
-                            {doc.status !== "deleting" &&
-                              doc.status !== "failed" &&
-                              doc.id !== duplicateId &&
-                              "Uploaded · "}
-                            {progress[doc.status]}
-                          </small>
-                          {doc.status === "failed" && (
-                            <div className="failure">
-                              <p>
-                                PDF saved. {failureAdvice(doc.failure_code)}
-                              </p>
-                              <ErrorDetails
-                                code={doc.failure_code}
-                                message={doc.failure_message}
-                              />
-                              <button
-                                type="button"
-                                disabled={uploadDisabled}
-                                onClick={() => indexing.mutate(doc.id)}
-                              >
-                                Retry indexing
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          className="delete"
-                          aria-label={"Delete document " + doc.filename}
-                          disabled={uploadDisabled || doc.status === "deleting"}
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                `Delete “${doc.filename}” from the workspace? Earlier citations will be marked as deleted.`,
-                              )
-                            )
-                              deleteDocument.mutate(doc.id);
-                          }}
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              )}
-            </div>
+            <DocumentsMenu
+              model={library}
+              unavailable={unavailable}
+              open={menu === "documents"}
+              menuRoot={menuRoot}
+              documentsButton={documentsButton}
+              toggle={() => setMenu(menu === "documents" ? undefined : "documents")}
+              dismissDocuments={dismissDocuments}
+            />
             <button
               className="primary send"
               type="submit"

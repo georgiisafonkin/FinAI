@@ -119,6 +119,7 @@ export function useDocuments(
     busy: indexing.isPending || deleteDocument.isPending,
     menu: {
       items,
+      indexingCount: counts.pending + counts.processing,
       duplicateId,
       status: {
         duplicateFound: !!duplicateId && docs.some((doc) => doc.id === duplicateId),

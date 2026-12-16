@@ -105,6 +105,32 @@ section {
 .documentMenu {
   position: relative;
 }
+.indexingCount {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--mint);
+  color: var(--green);
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.indexingCount svg {
+  stroke-width: 2.5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .indexingCount .spin {
+    animation: none;
+  }
+}
+@media (max-width: 380px) {
+  .documentMenu > button {
+    gap: 3px;
+    font-size: 0.88rem;
+  }
+}
 .documentMenu > button[aria-expanded="true"],
 .settings > button[aria-expanded="true"] {
   background: var(--mint);

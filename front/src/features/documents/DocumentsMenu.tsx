@@ -1,8 +1,9 @@
 import { useEffect, useRef, type Ref, type RefObject } from "react";
-import { ChevronDown, Paperclip, Plus, RefreshCw, X } from "lucide-react";
+import { ChevronDown, LoaderCircle, Paperclip, Plus, RefreshCw, X } from "lucide-react";
 import { DocumentList, type DocumentListProps } from "./DocumentList";
 
 interface Props extends DocumentListProps {
+  indexingCount: number;
   file: RefObject<HTMLInputElement | null>;
   indexed: boolean;
   deleted: boolean;
@@ -16,6 +17,7 @@ interface Props extends DocumentListProps {
 }
 
 export function DocumentsMenu({
+  indexingCount,
   items, disabled, duplicateId, retry, remove, file, status, indexed, deleted, refresh,
   upload, unavailable, open, menuRoot, documentsButton, toggle, dismissDocuments,
 }: Props) {
@@ -68,6 +70,17 @@ export function DocumentsMenu({
         >
           <Paperclip size={20} />
           Documents{count > 0 && " (" + count + ")"}
+          {indexingCount > 0 && (
+            <span
+              className="indexingCount"
+              role="img"
+              aria-label={`Queued or indexing: ${indexingCount}`}
+              title={`Queued or indexing: ${indexingCount}`}
+            >
+              <LoaderCircle className="spin" size={15} aria-hidden="true" />
+              {indexingCount}
+            </span>
+          )}
           <ChevronDown size={16} />
         </button>
         {open && (

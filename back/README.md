@@ -41,6 +41,19 @@ Restart the backend after changes. Verify access with a synthetic upload and que
 
 Google remains optional. For Gemini generation use `LLM_PROVIDER=google_genai`, `LLM_MODEL=gemini-3.5-flash-lite` and a Google key in `LLM_API_KEY`. If you keep GigaChat embeddings, move the GigaChat key to `EMBEDDING_API_KEY`. For Gemini embeddings use `EMBEDDING_PROVIDER=google_genai`, `EMBEDDING_MODEL=gemini-embedding-2`, `EMBEDDING_DIMENSION=768` and a Google key in `EMBEDDING_API_KEY`. Clear provider-specific URL overrides when switching.
 
+### Cloud.ru embeddings
+
+To keep GigaChat generation and send document passages and search queries to [Cloud.ru Foundation Models](https://cloud.ru/docs/foundation-models/ug/topics/overview__available__models), set the following in `.env`. Supply a separate Cloud.ru key in `EMBEDDING_API_KEY` without the Bearer prefix. Leave `LLM_API_KEY` unchanged.
+
+```dotenv
+EMBEDDING_PROVIDER=cloudru
+EMBEDDING_MODEL=ai-sage/Giga-Embeddings-instruct-480M
+EMBEDDING_DIMENSION=1024
+EMBEDDING_BASE_URL=https://foundation-models.api.cloud.ru/v1
+```
+
+Migration `0003` adds the Cloud.ru vector space. Follow the [index upgrade steps](#index-compatibility) for existing ready documents from other providers. Retry failed documents through the API. Before downgrading, rebuild all Cloud.ru vectors with a previous provider.
+
 ## Docker Compose
 
 Install Docker Engine with Compose v2. The three services use named volumes for PostgreSQL and MinIO, and publish ports on loopback. The backend build context is `back/`. Compose overrides the internal addresses to `postgres:5432` and `minio:9000`, waits for both health checks, runs Alembic and starts one Uvicorn worker. The MinIO image uses a [digest-pinned mirror of the community release](https://hub.docker.com/r/dappros/minio) because the original Docker Hub tag is unavailable. Keep this legacy image confined to local test use.

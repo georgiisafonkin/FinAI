@@ -18,6 +18,7 @@ class Chunk(Base):
         ),
         CheckConstraint("dimension = vector_dims(embedding)", name="valid_dimension"),
         CheckConstraint(
+            "(embedding_provider = 'cloudru' AND embedding_model = 'ai-sage/Giga-Embeddings-instruct-480M' AND dimension = 1024) OR "
             "(embedding_provider = 'google_genai' AND dimension = 768) OR "
             "(embedding_provider = 'gigachat' AND embedding_model = 'EmbeddingsGigaR' AND dimension = 2560)",
             name="valid_embedding_space",

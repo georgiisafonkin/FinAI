@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
+type Drawer = "library" | "sources";
+
 const NARROW = "(max-width: 1049px)";
 const MOBILE = "(max-width: 740px)";
 
@@ -24,7 +26,7 @@ export function useWorkspaceNavigation() {
   const settingsButton = useRef<HTMLButtonElement>(null);
   const drawerTrigger = useRef<HTMLButtonElement>(null);
   const closeWorkspace = useRef<HTMLButtonElement>(null);
-  const [drawer, setDrawer] = useState<"library" | "sources">();
+  const [drawer, setDrawer] = useState<Drawer>();
   const [menu, setMenu] = useState<"settings" | "documents">();
   const menuRoot = useRef<HTMLDivElement>(null);
   const closeSources = useRef<HTMLButtonElement>(null);
@@ -41,7 +43,7 @@ export function useWorkspaceNavigation() {
   }
 
   function openDrawer(
-    panel: "library" | "sources",
+    panel: Drawer,
     trigger: HTMLButtonElement,
   ) {
     drawerTrigger.current = trigger;

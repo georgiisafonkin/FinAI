@@ -8,7 +8,7 @@ interface Props {
   pickFile: () => void;
   sample?: DocumentView;
   uploadSample: () => void;
-  canSend: boolean;
+  canSend: (content: string) => boolean;
   onSend: (content: string) => void;
 }
 
@@ -46,7 +46,7 @@ export function WelcomeScreen({
       {sample?.status === "ready" && (
         <button
           className="suggestion"
-          disabled={!canSend}
+          disabled={!canSend(question)}
           onClick={() => onSend(question)}
         >
           {question}

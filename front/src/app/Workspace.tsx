@@ -13,7 +13,7 @@ import { MessageThread } from "../features/messages/MessageThread";
 import { useMessages } from "../features/messages/useMessages";
 import { WelcomeScreen } from "../features/messages/WelcomeScreen";
 import { SourcesPanel } from "../features/sources/SourcesPanel";
-import type { SourceSelection } from "../features/sources/sourceFormat";
+import type { SourceSelection } from "../features/sources/types";
 import { SettingsMenu } from "../features/settings/SettingsMenu";
 import { ConnectionBanner } from "./ConnectionBanner";
 import { useConnection } from "./useConnection";
@@ -44,7 +44,7 @@ export function Workspace() {
       return created;
     },
     onAnswered: () => {
-      input.current?.clear();
+      input.current?.setDraft("");
       setSelection(undefined);
     },
   });
@@ -56,7 +56,7 @@ export function Workspace() {
     if (next?.id !== chat?.id) {
       setChat(next);
       setSelection(undefined);
-      input.current?.clear();
+      input.current?.setDraft("");
       ask.reset();
     }
 
@@ -70,12 +70,23 @@ export function Workspace() {
     [indexing, ask, deleteChat, deleteDocument],
   );
   const uploadDisabled = unavailable || library.busy;
-  const canSend =
+  const sendingEnabled =
     ready > 0 &&
     !unavailable &&
     !naming &&
     !busy &&
     !(chat && (messages.isLoading || !messages.data));
+
+  function canSend(content: string) {
+    return sendingEnabled && !!content.trim();
+  }
+
+  function sendQuestion(content: string) {
+    if (!canSend(content)) return;
+    // Keep suggested questions editable if sending fails.
+    input.current?.setDraft(content);
+    ask.mutate(content);
+  }
 
   return (
     <div
@@ -121,7 +132,8 @@ export function Workspace() {
           title={chat?.title}
           naming={naming}
           showingSources={showingSources}
-          openDrawer={openDrawer}
+          onOpenLibrary={(trigger) => openDrawer("library", trigger)}
+          onOpenSources={(trigger) => openDrawer("sources", trigger)}
           pending={create.isPending}
           error={create.error}
           onSave={(title) => create.mutate(title)}
@@ -157,7 +169,7 @@ export function Workspace() {
             sample={sample}
             uploadSample={library.uploadSample}
             canSend={canSend}
-            onSend={(content) => input.current?.submit(content)}
+            onSend={sendQuestion}
           />
         </MessageThread>
         {!unavailable && ask.error && (
@@ -171,7 +183,7 @@ export function Workspace() {
           naming={naming}
           feedback={feedback}
           canSend={canSend}
-          onSend={ask.mutate}
+          onSend={sendQuestion}
         >
           <DocumentsMenu
             file={file}

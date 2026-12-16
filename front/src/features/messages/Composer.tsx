@@ -3,15 +3,14 @@ import { ArrowUp } from "lucide-react";
 
 export interface ComposerHandle {
   focus: () => void;
-  clear: () => void;
-  submit: (content: string) => void;
+  setDraft: (content: string) => void;
 }
 
 interface Props {
   ref: Ref<ComposerHandle>;
   busy: boolean;
   naming: boolean;
-  canSend: boolean;
+  canSend: (content: string) => boolean;
   onSend: (content: string) => void;
   feedback: string;
   children: ReactNode;
@@ -23,17 +22,9 @@ export function Composer({
   const [draft, setDraft] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
 
-  function submit(content: string) {
-    if (!canSend || !content.trim()) return;
-    // Keep a suggested question editable if sending fails.
-    setDraft(content);
-    onSend(content);
-  }
-
   useImperativeHandle(ref, () => ({
     focus: () => input.current?.focus(),
-    clear: () => setDraft(""),
-    submit,
+    setDraft,
   }));
 
   return (
@@ -41,7 +32,7 @@ export function Composer({
       className="composer"
       onSubmit={(event) => {
         event.preventDefault();
-        submit(draft);
+        onSend(draft);
       }}
     >
       <textarea
@@ -71,7 +62,7 @@ export function Composer({
           className="primary send"
           type="submit"
           aria-label="Send question"
-          disabled={!canSend || !draft.trim()}
+          disabled={!canSend(draft)}
         >
           <ArrowUp />
         </button>

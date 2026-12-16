@@ -1,9 +1,9 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { Message } from "../../api/types";
-import type { CitationProps } from "../sources/SourceCitations";
+import type { CitationActions } from "../sources/types";
 import { AssistantMessage } from "./AssistantMessage";
 
-interface Props extends CitationProps {
+interface Props extends CitationActions {
   chatId?: string;
   history: Message[];
   busy: boolean;

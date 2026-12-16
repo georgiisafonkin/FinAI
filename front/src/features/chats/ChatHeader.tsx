@@ -9,11 +9,13 @@ interface Props {
   showingSources: boolean;
   onSave: (title: string) => void;
   onCancel: () => void;
-  openDrawer: (panel: "library" | "sources", trigger: HTMLButtonElement) => void;
+  onOpenLibrary: (trigger: HTMLButtonElement) => void;
+  onOpenSources: (trigger: HTMLButtonElement) => void;
 }
 
 export function ChatHeader({
-  title, naming, pending, error, showingSources, onSave, onCancel, openDrawer,
+  title, naming, pending, error, showingSources, onSave, onCancel,
+  onOpenLibrary, onOpenSources,
 }: Props) {
   return (
     <header>
@@ -29,7 +31,7 @@ export function ChatHeader({
           <button
             className="mobile"
             aria-label="Open workspace"
-            onClick={(event) => openDrawer("library", event.currentTarget)}
+            onClick={(event) => onOpenLibrary(event.currentTarget)}
           >
             <Menu />
           </button>
@@ -40,7 +42,7 @@ export function ChatHeader({
             className="drawerControl"
             aria-expanded={showingSources}
             aria-controls="sources"
-            onClick={(event) => openDrawer("sources", event.currentTarget)}
+            onClick={(event) => onOpenSources(event.currentTarget)}
           >
             <Files size={18} /> Sources
           </button>

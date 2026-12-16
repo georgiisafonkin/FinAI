@@ -1,10 +1,5 @@
 import type { Source } from "../../api/types";
 
-export interface SourceSelection {
-  message: string;
-  documentId: string;
-}
-
 export function formatSources(sources: Source[]) {
   const files = new Map<string, string>();
   const ambiguous = new Set<string>();

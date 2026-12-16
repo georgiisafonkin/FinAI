@@ -1,10 +1,10 @@
-import type { Message } from "../../api/types";
-import { SourceCitations, type CitationProps } from "../sources/SourceCitations";
+import type { MessageCitations } from "../sources/types";
+import { SourceCitations } from "../sources/SourceCitations";
 import { CopyAnswer } from "./CopyAnswer";
 
 export function AssistantMessage({
   message, selection, onSelect,
-}: CitationProps & { message: Message }) {
+}: MessageCitations) {
   return (
     <article>
       <img src="/finai.svg" alt="FinAI" />

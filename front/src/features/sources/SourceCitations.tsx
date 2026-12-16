@@ -1,15 +1,10 @@
 import { Check } from "lucide-react";
-import type { Message } from "../../api/types";
-import { formatSources, type SourceSelection } from "./sourceFormat";
-
-export interface CitationProps {
-  selection?: SourceSelection;
-  onSelect: (selection: SourceSelection, trigger: HTMLButtonElement) => void;
-}
+import { formatSources } from "./sourceFormat";
+import type { MessageCitations } from "./types";
 
 export function SourceCitations({
   message, selection, onSelect,
-}: CitationProps & { message: Message }) {
+}: MessageCitations) {
   if (!message.sources.length) return <small>No sources cited</small>;
 
   return formatSources(message.sources).map(({ id, name, pages }) => {

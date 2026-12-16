@@ -2,7 +2,8 @@ import { useEffect, useRef, type RefObject } from "react";
 import { X } from "lucide-react";
 import type { Message } from "../../api/types";
 import { PdfIcon } from "../../shared/ui/PdfIcon";
-import { formatSources, type SourceSelection } from "./sourceFormat";
+import { formatSources } from "./sourceFormat";
+import type { SourceSelection } from "./types";
 
 interface Props {
   history: Message[];

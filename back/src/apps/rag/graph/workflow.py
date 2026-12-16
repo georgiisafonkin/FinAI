@@ -12,6 +12,7 @@ from src.apps.rag.graph.grounding import abstain, exhaustive, language, needs_co
 from src.apps.rag.schemas import Answer, Grounded, HistoryEntry, Rewrite
 from src.apps.retrieval.schemas import Evidence
 from src.apps.retrieval.services import Retrieval
+from src.core.logging import event, stage
 from src.shared.providers import Generation, Generator
 
 
@@ -81,6 +82,7 @@ class RagService:
     async def resolve(self, state: State) -> State:
         question = state["question"]
         if not state["history"] or not needs_context(question):
+            event("rag.resolve.skipped")
             return State(query=question)
         # Historical figures must never become premises in a new answer.
         history = [
@@ -96,9 +98,11 @@ class RagService:
             }
             for entry in state["history"]
         ]
-        rewrite = await self.generator.generate(
-            prompts.RESOLVE, encode({"history": history, "question": question}), Rewrite
-        )
+        with stage("rag.resolve") as stats:
+            rewrite = await self.generator.generate(
+                prompts.RESOLVE, encode({"history": history, "question": question}), Rewrite
+            )
+            stats.update(input_tokens=rewrite.input_tokens, output_tokens=rewrite.output_tokens)
         return State(query=rewrite.value.query.strip() or question)
 
     async def embed(self, state: State) -> State:
@@ -116,6 +120,7 @@ class RagService:
             if cost <= remaining:
                 evidence.append(hit)
                 remaining -= cost
+        event("rag.evidence.selected", matches=len(state["hits"]), passages=len(evidence))
         return State(evidence=evidence)
 
     async def generate(self, state: State) -> State:
@@ -127,11 +132,20 @@ class RagService:
                 "evidence": [passage(hit) for hit in state["evidence"]],
             }
         )
-        return State(response=await self.generator.generate(prompts.ANSWER, data, Grounded))
+        with stage("rag.generate") as stats:
+            response = await self.generator.generate(prompts.ANSWER, data, Grounded)
+            stats.update(input_tokens=response.input_tokens, output_tokens=response.output_tokens)
+            return State(response=response)
 
     async def validate_answer(self, state: State) -> State:
         response = state["response"]
         sources = validate(response.value, state["evidence"])
+        event("rag.citations.checked", sources=len(sources))
+        if not sources:
+            event(
+                "rag.abstained",
+                reason="invalid_citations" if response.value.supported else "unsupported",
+            )
         answer = (
             Answer(response.value.answer.strip(), sources)
             if sources
@@ -147,4 +161,11 @@ class RagService:
         )
 
     async def fallback(self, state: State) -> State:
+        if exhaustive(state["question"]) or exhaustive(state.get("query", "")):
+            reason = "exhaustive_request"
+        elif "query" not in state:
+            reason = "no_ready_documents"
+        else:
+            reason = "no_matching_evidence" if not state["hits"] else "context_budget"
+        event("rag.abstained", reason=reason)
         return State(result=abstain(state["question"]))

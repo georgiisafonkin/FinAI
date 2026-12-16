@@ -8,6 +8,7 @@ from src.apps.chats.models import Chat, Message, MessageSource
 from src.apps.chats.repositories import Chats
 from src.apps.chats.schemas import ChatView, MessageView, Source
 from src.apps.rag.graph.workflow import RagService
+from src.core.logging import event, log_context, stage
 from src.infrastructure.database.base import Sessions
 from src.shared.api import Page, Pagination
 
@@ -42,6 +43,7 @@ class ChatService:
         async with self.sessions.begin() as session:
             chat = Chat(workspace_id=workspace, title=title)
             session.add(chat)
+        event("chat.created", chat_id=chat.id)
         return ChatView.model_validate(chat)
 
     async def list_chats(self, workspace: UUID, pagination: Pagination) -> Page[ChatView]:
@@ -57,6 +59,7 @@ class ChatService:
     async def delete(self, workspace: UUID, chat_id: UUID) -> None:
         async with self.sessions.begin() as session:
             await Chats(session, workspace).delete(chat_id)
+        event("chat.deleted", chat_id=chat_id)
 
     async def messages(
         self, workspace: UUID, chat_id: UUID, pagination: Pagination
@@ -75,14 +78,17 @@ class ChatService:
 
     async def ask(self, workspace: UUID, chat_id: UUID, question: str) -> MessageView:
         # Serialize follow-ups in one chat without holding a connection during inference.
-        async with self.locks.setdefault(chat_id, asyncio.Lock()):
-            async with self.sessions() as session:
-                history = await Chats(session, workspace).history(chat_id, self.history_limit)
-            started = monotonic()
-            result = await self.rag.answer(workspace, question, history)
-            elapsed = int((monotonic() - started) * 1000)
-            async with self.sessions.begin() as session:
-                reply, sources = await Chats(session, workspace).append(
-                    chat_id, question, result, elapsed
-                )
-            return view(reply, sources)
+        with log_context(chat_id=chat_id), stage("chat.turn") as stats:
+            async with self.locks.setdefault(chat_id, asyncio.Lock()):
+                async with self.sessions() as session:
+                    history = await Chats(session, workspace).history(chat_id, self.history_limit)
+                event("chat.history.loaded", messages=len(history))
+                started = monotonic()
+                result = await self.rag.answer(workspace, question, history)
+                elapsed = int((monotonic() - started) * 1000)
+                async with self.sessions.begin() as session:
+                    reply, sources = await Chats(session, workspace).append(
+                        chat_id, question, result, elapsed
+                    )
+                stats.update(message_id=reply.id, sources=len(sources), rag_ms=elapsed)
+                return view(reply, sources)

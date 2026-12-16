@@ -13,11 +13,13 @@ export function useChats(chat: Chat | undefined, openChat: (next?: Chat) => void
 
   async function createChat(title: string) {
     const created = await chatsApi.create(title);
+    await client.cancelQueries({ queryKey: queryKeys.chats });
     client.setQueryData(queryKeys.messages.byChat(created.id), []);
     // Show the chat immediately. The completed action refreshes server ordering.
-    client.setQueryData<Chat[]>(queryKeys.chats, (previous) =>
-      previous && [created, ...previous.filter((item) => item.id !== created.id)],
-    );
+    client.setQueryData<Chat[]>(queryKeys.chats, (previous = []) => [
+      created,
+      ...previous.filter((item) => item.id !== created.id),
+    ]);
     return created;
   }
 

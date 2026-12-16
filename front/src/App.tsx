@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUp,
+  Check,
   ChevronDown,
   Files,
   Menu,
@@ -409,6 +410,32 @@ export default function App() {
                 <div className="reply">
                   {message.content}
                   <div className="citations">
+                    {message.sources.map((source) => {
+                      const selected =
+                        current?.id === message.id &&
+                        source.filename === active;
+                      return (
+                        <button
+                          key={source.filename}
+                          aria-pressed={selected}
+                          onClick={() => {
+                            setSelection({
+                              message: message.id,
+                              filename: source.filename,
+                            });
+                            if (
+                              window.matchMedia("(max-width: 1049px)").matches
+                            )
+                              setDrawer("sources");
+                          }}
+                        >
+                          {selected && <Check />}
+                          {source.filename} · {pages(source)}
+                          {source.status}
+                        </button>
+                      );
+                    })}
+                    {!message.sources.length && <small>No sources cited</small>}
                   </div>
                 </div>
               </article>

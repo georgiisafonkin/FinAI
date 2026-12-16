@@ -3,23 +3,20 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUp,
   Check,
-  Files,
   Settings,
-  Menu,
-  MessageSquare,
   ReceiptText,
   Unplug,
   Plus,
-  Trash2,
   X,
 } from "lucide-react";
-import { chatsApi } from "./api/chats";
 import { messagesApi } from "./api/messages";
 import { queryKeys } from "./api/queryKeys";
 import { Unavailable } from "./api/errors";
 import type { Chat, Message } from "./api/types";
-import { ChatTitleForm } from "./features/chats/ChatTitleForm";
-import { titleFromQuestion } from "./features/chats/chatTitle";
+import { ChatHeader } from "./features/chats/ChatHeader";
+import { ChatList } from "./features/chats/ChatList";
+import { ChatSidebar } from "./features/chats/ChatSidebar";
+import { useChats } from "./features/chats/useChats";
 import { DocumentsMenu } from "./features/documents/DocumentsMenu";
 import { useDocuments } from "./features/documents/useDocuments";
 import { CopyAnswer } from "./features/messages/CopyAnswer";
@@ -51,10 +48,7 @@ export default function App() {
 
   const library = useDocuments(() => setMenu("documents"));
   const { documents, indexing, deleteDocument, ready, feedback, sample, pickFile } = library;
-  const chats = useQuery({
-    queryKey: queryKeys.chats,
-    queryFn: ({ signal }) => chatsApi.list(signal),
-  });
+  const { chats, create, deleteChat, createForQuestion } = useChats(chat, openChat);
   const messages = useQuery({
     queryKey: queryKeys.messages.byChat(chat?.id),
     enabled: !!chat,
@@ -70,34 +64,12 @@ export default function App() {
   const sidebar = drawer === "library";
   const showingSources = drawer === "sources";
 
-  async function createChat(title: string) {
-    const created = await chatsApi.create(title);
-    client.setQueryData(queryKeys.messages.byChat(created.id), []);
-    return created;
-  }
-  const create = useMutation({
-    networkMode: "always",
-    mutationFn: createChat,
-    onSuccess: (created) => {
-      openChat(created);
-      void client.invalidateQueries({ queryKey: queryKeys.chats });
-    },
-  });
-  const deleteChat = useMutation({
-    mutationFn: chatsApi.remove,
-    onSuccess: (_, id) => {
-      if (id === chat?.id) openChat();
-      client.removeQueries({ queryKey: queryKeys.messages.byChat(id) });
-    },
-    onSettled: () => client.invalidateQueries({ queryKey: queryKeys.chats }),
-  });
   const ask = useMutation({
     mutationFn: async (content: string) => {
       let target = chat;
       if (!target) {
-        target = await createChat(titleFromQuestion(content));
+        target = await createForQuestion(content);
         setChat(target);
-        void client.invalidateQueries({ queryKey: queryKeys.chats });
       }
       const answer = await messagesApi.send(target.id, content);
       return { target, answer };
@@ -268,74 +240,30 @@ export default function App() {
         aria-label="Dismiss panel"
         onClick={dismissDrawer}
       />
-      <aside inert={showingSources} className="library" aria-label="Workspace">
-        <div className="brand">
-          <img src="/finai.svg" alt="" />
-          FinAI
-          <button
-            className="mobile"
-            ref={closeWorkspace}
-            aria-label="Close workspace"
-            onClick={dismissDrawer}
-          >
-            <X />
-          </button>
-        </div>
-        <button
-          className="new"
-          disabled={busy || unavailable || naming}
-          onClick={() => {
-            create.reset();
-            setDrawer(undefined);
-            setMenu(undefined);
-            setNaming(true);
-          }}
-        >
-          <Plus />
-          New chat
-        </button>
-        <section className="recent">
-          <h2>Recent chats</h2>
-          {deleteChat.error && <p role="alert">{deleteChat.error.message}</p>}
-          <div className="scroll">
-            {chats.isLoading && <p>Loading chats…</p>}
-            {!unavailable && chats.error && (
-              <p role="alert">
-                {chats.error.message}{" "}
-                <button onClick={() => chats.refetch()}>Retry</button>
-              </p>
-            )}
-            {!unavailable && chats.data?.length === 0 && <p>No chats yet.</p>}
-            {chats.data?.map((item) => (
-              <div key={item.id} className="chatRow">
-                <button
-                  disabled={busy}
-                  aria-current={item.id === chat?.id}
-                  title={item.title}
-                  onClick={() => openChat(item)}
-                >
-                  <MessageSquare />
-                  <span className="truncate">{item.title}</span>
-                </button>
-                <button
-                  className="delete"
-                  aria-label={"Delete chat " + item.title}
-                  disabled={busy || unavailable}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        `Delete chat “${item.title}” and all its messages?`,
-                      )
-                    )
-                      deleteChat.mutate(item.id);
-                  }}
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
+      <ChatSidebar
+        inert={showingSources}
+        closeButton={closeWorkspace}
+        onClose={dismissDrawer}
+        disabled={busy || unavailable || naming}
+        onNew={() => {
+          create.reset();
+          setDrawer(undefined);
+          setMenu(undefined);
+          setNaming(true);
+        }}
+      >
+        <ChatList
+          chats={chats.data}
+          loading={chats.isLoading}
+          error={chats.error}
+          deleteError={deleteChat.error}
+          currentId={chat?.id}
+          busy={busy}
+          unavailable={unavailable}
+          onSelect={openChat}
+          onRetry={() => chats.refetch()}
+          onDelete={deleteChat.mutate}
+        />
         <div className="settings" ref={menu === "settings" ? menuRoot : null}>
           <button
             aria-expanded={menu === "settings"}
@@ -350,45 +278,24 @@ export default function App() {
             <ThemeSetting />
           </div>
         </div>
-      </aside>
+      </ChatSidebar>
       <main inert={!!drawer}>
-        <header>
-          {naming ? (
-            <ChatTitleForm
-              pending={create.isPending}
-              error={create.error}
-              onSave={(title) => create.mutate(title)}
-              onCancel={() => {
-                setNaming(false);
-                requestAnimationFrame(() => {
-                  if (document.activeElement === document.body)
-                    input.current?.focus();
-                });
-              }}
-            />
-          ) : (
-            <>
-              <button
-                className="mobile"
-                aria-label="Open workspace"
-                onClick={(event) => openDrawer("library", event.currentTarget)}
-              >
-                <Menu />
-              </button>
-              <h1 className="truncate" title={chat?.title}>
-                {chat?.title ?? "New chat"}
-              </h1>
-              <button
-                className="drawerControl"
-                aria-expanded={showingSources}
-                aria-controls="sources"
-                onClick={(event) => openDrawer("sources", event.currentTarget)}
-              >
-                <Files size={18} /> Sources
-              </button>
-            </>
-          )}
-        </header>
+        <ChatHeader
+          title={chat?.title}
+          naming={naming}
+          showingSources={showingSources}
+          openDrawer={openDrawer}
+          pending={create.isPending}
+          error={create.error}
+          onSave={(title) => create.mutate(title)}
+          onCancel={() => {
+            setNaming(false);
+            requestAnimationFrame(() => {
+              if (document.activeElement === document.body)
+                input.current?.focus();
+            });
+          }}
+        />
         {unavailable && (
           <div className="connection" role="alert">
             <Unplug size={18} />

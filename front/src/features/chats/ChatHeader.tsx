@@ -1,0 +1,51 @@
+import { Files, Menu } from "lucide-react";
+import { ChatTitleForm } from "./ChatTitleForm";
+
+interface Props {
+  title?: string;
+  naming: boolean;
+  pending: boolean;
+  error: Error | null;
+  showingSources: boolean;
+  onSave: (title: string) => void;
+  onCancel: () => void;
+  openDrawer: (panel: "library" | "sources", trigger: HTMLButtonElement) => void;
+}
+
+export function ChatHeader({
+  title, naming, pending, error, showingSources, onSave, onCancel, openDrawer,
+}: Props) {
+  return (
+    <header>
+      {naming ? (
+        <ChatTitleForm
+          pending={pending}
+          error={error}
+          onSave={onSave}
+          onCancel={onCancel}
+        />
+      ) : (
+        <>
+          <button
+            className="mobile"
+            aria-label="Open workspace"
+            onClick={(event) => openDrawer("library", event.currentTarget)}
+          >
+            <Menu />
+          </button>
+          <h1 className="truncate" title={title}>
+            {title ?? "New chat"}
+          </h1>
+          <button
+            className="drawerControl"
+            aria-expanded={showingSources}
+            aria-controls="sources"
+            onClick={(event) => openDrawer("sources", event.currentTarget)}
+          >
+            <Files size={18} /> Sources
+          </button>
+        </>
+      )}
+    </header>
+  );
+}

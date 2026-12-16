@@ -2,10 +2,14 @@ import { DuplicateDocument, RequestError, Unavailable } from "./errors";
 
 async function send(path: string, init?: RequestInit) {
   const response = await fetch("/api/v1/" + path, init).catch(() => {
+    init?.signal?.throwIfAborted();
     throw new Unavailable();
   });
   if (response.ok) return response;
-  const body = await response.json().catch(() => null);
+  const body = await response.json().catch(() => {
+    init?.signal?.throwIfAborted();
+    return null;
+  });
   if (!body?.error?.message) {
     if (init?.method === "GET" || !init?.method) throw new Unavailable();
     throw new Error(`Request failed (HTTP ${response.status}).`);
@@ -35,10 +39,7 @@ export async function list<T>(path: string, signal: AbortSignal): Promise<T[]> {
   }
 }
 
-export function post<T>(
-  path: string,
-  data?: Record<string, string>,
-) {
+export function post<T>(path: string, data?: Record<string, string>) {
   return request<T>(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

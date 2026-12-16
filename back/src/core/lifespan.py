@@ -11,7 +11,9 @@ from src.apps.rag.graph.workflow import RagService
 from src.apps.retrieval.services import Retrieval
 from src.core.config import Settings
 from src.core.logging import configure_logging
+from src.infrastructure.embeddings.gigachat import GigaChatEmbeddings
 from src.infrastructure.embeddings.google import GoogleEmbeddings
+from src.infrastructure.llm.gigachat import GigaChatGenerator
 from src.infrastructure.llm.google import GoogleGenerator
 from src.infrastructure.storage.minio import ObjectStore
 from src.shared.workspace import get_current_workspace
@@ -37,9 +39,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         stack.callback(store.close)
         await store.provision()
 
-        embedder = {"google_genai": GoogleEmbeddings}[settings.embedding_provider](settings)
+        # Personal GigaChat accounts share one concurrent request across both APIs.
+        gigachat_slot = asyncio.Lock()
+        embedder = (
+            GigaChatEmbeddings(settings, gigachat_slot)
+            if settings.embedding_provider == "gigachat"
+            else GoogleEmbeddings(settings)
+        )
         stack.push_async_callback(embedder.close)
-        generator = {"google_genai": GoogleGenerator}[settings.llm_provider](settings)
+        generator = (
+            GigaChatGenerator(settings, gigachat_slot)
+            if settings.llm_provider == "gigachat"
+            else GoogleGenerator(settings)
+        )
         stack.push_async_callback(generator.close)
 
         retrieval = Retrieval(sessions, embedder, settings)

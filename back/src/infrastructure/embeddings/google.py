@@ -1,10 +1,10 @@
 import asyncio
-import math
 
 from google import genai
 from google.genai import types
 
 from src.core.config import Settings
+from src.infrastructure.embeddings.vectors import normalize
 from src.shared.errors import ProviderError
 
 
@@ -18,7 +18,7 @@ class GoogleEmbeddings:
         attempts = settings.embedding_retries + 1
         self.deadline = settings.embedding_timeout_seconds * attempts + 10 * (attempts - 1)
         self.client = genai.Client(
-            api_key=settings.embedding_api_key.get_secret_value(),
+            api_key=settings.embedding_credentials.get_secret_value(),
             vertexai=False,
             http_options=types.HttpOptions(
                 base_url=str(settings.embedding_base_url) if settings.embedding_base_url else None,
@@ -38,16 +38,7 @@ class GoogleEmbeddings:
                 )
             if not result.embeddings or len(result.embeddings) != len(items):
                 raise ProviderError()
-            vectors = []
-            for embedding in result.embeddings:
-                values = embedding.values
-                if values is None or len(values) != self.dimension:
-                    raise ProviderError()
-                norm = math.hypot(*values)
-                if not math.isfinite(norm) or norm == 0:
-                    raise ProviderError()
-                vectors.append([v / norm for v in values])
-            return vectors
+            return [normalize(item.values, self.dimension) for item in result.embeddings]
         except Exception:
             raise ProviderError() from None
 

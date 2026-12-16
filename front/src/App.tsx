@@ -17,21 +17,12 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import {
-  list,
-  post,
-  remove,
-  upload,
-  uploadSample,
-  DuplicateDocument,
-  RequestError,
-  Unavailable,
-  type Chat,
-  type DocumentView,
-  type Message,
-  type Source,
-} from "./api";
-
+import { chatsApi } from "./api/chats";
+import { documentsApi } from "./api/documents";
+import { messagesApi } from "./api/messages";
+import { queryKeys } from "./api/queryKeys";
+import { DuplicateDocument, RequestError, Unavailable } from "./api/errors";
+import type { Chat, DocumentView, Message, Source } from "./api/types";
 import { ThemeSetting } from "./Theme";
 import receiptUrl from "../demo-receipt.pdf?url&no-inline";
 
@@ -233,8 +224,8 @@ export default function App() {
   }>();
 
   const documents = useQuery({
-    queryKey: ["documents"],
-    queryFn: ({ signal }) => list<DocumentView>("documents", signal),
+    queryKey: queryKeys.documents,
+    queryFn: ({ signal }) => documentsApi.list(signal),
     refetchInterval: (query) =>
       query.state.data?.some((doc) =>
         ["pending", "processing", "deleting"].includes(doc.status),
@@ -254,14 +245,14 @@ export default function App() {
   const { ready, pending, processing, failed } = counts;
   const duplicate = docs.find((doc) => doc.id === duplicateId);
   const chats = useQuery({
-    queryKey: ["chats"],
-    queryFn: ({ signal }) => list<Chat>("chats", signal),
+    queryKey: queryKeys.chats,
+    queryFn: ({ signal }) => chatsApi.list(signal),
   });
   const messages = useQuery({
-    queryKey: ["messages", chat?.id],
+    queryKey: queryKeys.messages.byChat(chat?.id),
     enabled: !!chat,
     queryFn: ({ signal }) =>
-      list<Message>("chats/" + chat!.id + "/messages", signal),
+      messagesApi.list(chat!.id, signal),
   });
   const history = messages.data ?? [];
   const current =
@@ -275,12 +266,12 @@ export default function App() {
   const sample = documents.data?.find((doc) => doc.id === sampleId);
   const indexing = useMutation({
     mutationFn: async (item: File | string | typeof sampleUpload) => {
-      if (item === sampleUpload) return uploadSample(receiptUrl);
+      if (item === sampleUpload) return documentsApi.uploadSample(receiptUrl);
       if (typeof item === "string")
-        return post<DocumentView>("documents/" + item + "/retry");
+        return documentsApi.retry(item);
       if (!/\.pdf$/i.test(item.name))
         throw new Error("Choose a searchable PDF file.");
-      return upload(item);
+      return documentsApi.upload(item);
     },
     onMutate: () => {
       setDuplicateId(undefined);
@@ -296,21 +287,21 @@ export default function App() {
     },
     onSuccess: async (result, item) => {
       if (item === sampleUpload) setSampleId(result.id);
-      await client.cancelQueries({ queryKey: ["documents"] });
-      client.setQueryData<DocumentView[]>(["documents"], (docs = []) => [
+      await client.cancelQueries({ queryKey: queryKeys.documents });
+      client.setQueryData<DocumentView[]>(queryKeys.documents, (docs = []) => [
         result,
         ...docs.filter((doc) => doc.id !== result.id),
       ]);
       documentsPanel.current?.querySelector(".scroll")?.scrollTo(0, 0);
     },
     onSettled: () => {
-      void client.invalidateQueries({ queryKey: ["documents"] });
+      void client.invalidateQueries({ queryKey: queryKeys.documents });
     },
   });
 
   async function createChat(title: string) {
-    const created = await post<Chat>("chats", { title });
-    client.setQueryData(["messages", created.id], []);
+    const created = await chatsApi.create(title);
+    client.setQueryData(queryKeys.messages.byChat(created.id), []);
     return created;
   }
   const create = useMutation({
@@ -318,19 +309,19 @@ export default function App() {
     mutationFn: createChat,
     onSuccess: (created) => {
       openChat(created);
-      void client.invalidateQueries({ queryKey: ["chats"] });
+      void client.invalidateQueries({ queryKey: queryKeys.chats });
     },
   });
   const deleteChat = useMutation({
-    mutationFn: (id: string) => remove("chats/" + id),
+    mutationFn: chatsApi.remove,
     onSuccess: (_, id) => {
       if (id === chat?.id) openChat();
-      client.removeQueries({ queryKey: ["messages", id] });
+      client.removeQueries({ queryKey: queryKeys.messages.byChat(id) });
     },
-    onSettled: () => client.invalidateQueries({ queryKey: ["chats"] }),
+    onSettled: () => client.invalidateQueries({ queryKey: queryKeys.chats }),
   });
   const deleteDocument = useMutation({
-    mutationFn: (id: string) => remove("documents/" + id),
+    mutationFn: documentsApi.remove,
     onSuccess: (_, id) => {
       if (id === sampleId) setSampleId(undefined);
       if (id === duplicateId) setDuplicateId(undefined);
@@ -338,9 +329,9 @@ export default function App() {
     },
     onSettled: () =>
       Promise.all([
-        client.invalidateQueries({ queryKey: ["documents"] }),
+        client.invalidateQueries({ queryKey: queryKeys.documents }),
         client.invalidateQueries({
-          queryKey: ["messages"],
+          queryKey: queryKeys.messages.all,
           refetchType: "all",
         }),
       ]),
@@ -354,15 +345,13 @@ export default function App() {
           Array.from(content.trim()).slice(0, 80).join(""),
         );
         setChat(target);
-        void client.invalidateQueries({ queryKey: ["chats"] });
+        void client.invalidateQueries({ queryKey: queryKeys.chats });
       }
-      const answer = await post<Message>("chats/" + target.id + "/messages", {
-        content,
-      });
+      const answer = await messagesApi.send(target.id, content);
       return { target, answer };
     },
     onSuccess: async ({ target, answer }, content) => {
-      const queryKey = ["messages", target.id];
+      const queryKey = queryKeys.messages.byChat(target.id);
       await client.cancelQueries({ queryKey });
       // Only the assistant message is returned. Reconcile the question ID with saved history.
       client.setQueryData<Message[]>(queryKey, (previous = []) => [
@@ -375,7 +364,7 @@ export default function App() {
       void client.invalidateQueries({ queryKey });
     },
     onSettled: () => {
-      void client.invalidateQueries({ queryKey: ["chats"] });
+      void client.invalidateQueries({ queryKey: queryKeys.chats });
     },
   });
 

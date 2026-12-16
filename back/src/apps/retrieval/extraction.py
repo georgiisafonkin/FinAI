@@ -16,14 +16,54 @@ YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
 SCALE = re.compile(
     r"\b(?:thousands|millions|billions|млн|млрд|тыс|тысяч\w*|миллион\w*|миллиард\w*)\b", re.I
 )
+DATE = re.compile(
+    r"\b(?:\d{1,2}[./-]\d{1,2}[./-](?:19|20)\d{2}|(?:19|20)\d{2}-\d{2}-\d{2}"
+    r"|\d{1,2}\s+(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)"
+    r"\s+(?:19|20)\d{2})\b",
+    re.I,
+)
+CURRENCY = re.compile(r"\b(?:RUB|USD|EUR|руб\w*|доллар\w*|евро|rubles?|dollars?)\b|[₽$€]", re.I)
+PERIOD = re.compile(
+    r"\b(?:year|period|ended|as of|год\w*|период\w*|показател\w*|наименование|metric|item)\b", re.I
+)
 
 
 def header(line: str) -> bool:
-    return (
-        len(line) <= 120
-        and not re.search(r"\d", YEAR.sub("", line))
-        and (len(YEAR.findall(line)) >= 2 or bool(SCALE.search(line)))
+    # Amount rows must never become repeated labels.
+    if len(line) > 120 or re.search(r"\d", YEAR.sub("", DATE.sub("", line))):
+        return False
+    years = YEAR.findall(line)
+    return bool(
+        len(years) >= 2
+        or DATE.search(line)
+        or (years and PERIOD.search(line))
+        or SCALE.search(line)
+        or CURRENCY.fullmatch(line.strip(" ()."))
     )
+
+
+def sections(text: str) -> Iterator[tuple[str, str]]:
+    """Separate consecutive heading lines and their rows from ordinary prose."""
+    lines = text.splitlines()
+    start = i = 0
+    while i < len(lines):
+        if not header(lines[i]):
+            i += 1
+            continue
+        heading = i
+        while i < len(lines) and header(lines[i]):
+            i += 1
+        rows = i
+        while i < len(lines) and not header(lines[i]) and re.search(r"\d", lines[i]):
+            i += 1
+        if rows == i:
+            continue
+        if start < heading:
+            yield "", "\n".join(lines[start:heading])
+        yield "\n".join(lines[heading:rows]), "\n".join(lines[rows:i])
+        start = i
+    if start < len(lines):
+        yield "", "\n".join(lines[start:])
 
 
 @dataclass(frozen=True)
@@ -40,33 +80,25 @@ class Extractor:
         self.current_page: int | None = None
 
     def split(self, text: str) -> Iterator[str]:
-        labels = [
-            (match.start(), match.group())
-            for match in re.finditer(r"[^\n]+", text)
-            if header(match.group())
-        ]
-        reserve = min(self.size // 4, self.size - self.overlap - 1) if labels else 0
-        splitter = RecursiveCharacterTextSplitter(
-            chunk_size=self.size - reserve,
-            chunk_overlap=self.overlap,
-            separators=["\n\n", "\n", " ", ""],
-            keep_separator=True,
-            add_start_index=True,
-        )
-        for part in splitter.create_documents([text]):
-            chunk = part.page_content
-            start = part.metadata["start_index"]
-            prefix = ""
-            if reserve and not any(header(line) for line in chunk.splitlines()):
-                for index, line in reversed(labels):
-                    if index >= start:
-                        continue
-                    if start - index > self.size * 3 or len(prefix) + len(line) + 1 > reserve:
-                        break
-                    prefix = line + "\n" + prefix
-                    if prefix.count("\n") == 2:
-                        break
-            yield prefix + chunk
+        # Short pages already contain all labels and nearby notes.
+        if len(text) <= self.size:
+            if text.strip():
+                yield text.strip()
+            return
+        for heading, body in sections(text):
+            prefix = heading + "\n" if heading else ""
+            # Respect the configured overlap and keep the original text if the
+            # heading would leave too little room for a complete row.
+            if len(prefix) > min(self.size // 2, self.size - self.overlap - 1):
+                body, prefix = prefix + body, ""
+            splitter = RecursiveCharacterTextSplitter(
+                chunk_size=self.size - len(prefix),
+                chunk_overlap=self.overlap,
+                separators=["\n", " ", ""] if prefix else ["\n\n", "\n", " ", ""],
+                keep_separator=True,
+            )
+            for chunk in splitter.split_text(body):
+                yield prefix + chunk
 
     def passages(self, file: BinaryIO) -> Generator[Passage]:
         try:

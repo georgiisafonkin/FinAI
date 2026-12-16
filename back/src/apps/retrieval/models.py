@@ -2,16 +2,32 @@ from dataclasses import dataclass
 from uuid import UUID, uuid4
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import CheckConstraint, ColumnElement, ForeignKey, UniqueConstraint, and_
+from sqlalchemy import (
+    CheckConstraint,
+    ColumnElement,
+    ForeignKey,
+    Index,
+    UniqueConstraint,
+    and_,
+    literal_column,
+)
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.core.config import Settings
 from src.infrastructure.database.base import Base
 
+# Keep this static expression identical to the GIN index in migration 0004.
+KEYWORDS = literal_column(
+    "(to_tsvector('russian'::regconfig, text) || to_tsvector('english'::regconfig, text))",
+    TSVECTOR(),
+)
+
 
 class Chunk(Base):
     __tablename__ = "document_chunks"
     __table_args__ = (
+        Index("ix_document_chunks_keywords", KEYWORDS, postgresql_using="gin"),
         UniqueConstraint("document_id", "chunk_index", name="uq_document_chunk"),
         CheckConstraint(
             "chunk_index >= 0 AND page_start >= 1 AND page_end >= page_start", name="valid_position"

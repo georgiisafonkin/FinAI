@@ -1,3 +1,4 @@
+from typing import LiteralString
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -32,18 +33,30 @@ class ErrorResponse(BaseModel):
 
 
 class AppError(Exception):
-    def __init__(self, code: str, message: str, details: Details | None = None) -> None:
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        details: Details | None = None,
+        *,
+        reason: LiteralString | None = None,
+    ) -> None:
         super().__init__(code)
+        self.reason = reason
         self.error = Error(code=code, message=message, details=details or Details())
 
 
 class ProviderError(AppError):
-    def __init__(self) -> None:
+    def __init__(self, reason: LiteralString | None = None) -> None:
         super().__init__(
-            "PROVIDER_ERROR", "The model request failed or returned an invalid result."
+            "PROVIDER_ERROR",
+            "The model request failed or returned an invalid result.",
+            reason=reason,
         )
 
 
 class StorageError(AppError):
-    def __init__(self) -> None:
-        super().__init__("STORAGE_ERROR", "Object storage is unavailable. Please retry.")
+    def __init__(self, reason: LiteralString | None = None) -> None:
+        super().__init__(
+            "STORAGE_ERROR", "Object storage is unavailable. Please retry.", reason=reason
+        )

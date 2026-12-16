@@ -2,12 +2,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUp,
-  Check,
   Settings,
   ReceiptText,
   Unplug,
   Plus,
-  X,
 } from "lucide-react";
 import { messagesApi } from "./api/messages";
 import { queryKeys } from "./api/queryKeys";
@@ -20,8 +18,9 @@ import { useChats } from "./features/chats/useChats";
 import { DocumentsMenu } from "./features/documents/DocumentsMenu";
 import { useDocuments } from "./features/documents/useDocuments";
 import { CopyAnswer } from "./features/messages/CopyAnswer";
-import { citation, pages } from "./features/sources/sourceFormat";
-import { PdfIcon } from "./shared/ui/PdfIcon";
+import { SourceCitations } from "./features/sources/SourceCitations";
+import { SourcesPanel } from "./features/sources/SourcesPanel";
+import type { SourceSelection } from "./features/sources/sourceFormat";
 import { ThemeSetting } from "./Theme";
 
 const question = "What is the total amount on this receipt?";
@@ -33,7 +32,7 @@ export default function App() {
   const closeWorkspace = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const thread = useRef<HTMLDivElement>(null);
-  const selectedCard = useRef<HTMLButtonElement>(null);
+
   const [naming, setNaming] = useState(false);
   const [chat, setChat] = useState<Chat>();
   const [draft, setDraft] = useState("");
@@ -41,10 +40,7 @@ export default function App() {
   const [menu, setMenu] = useState<"settings" | "documents">();
   const menuRoot = useRef<HTMLDivElement>(null);
   const closeSources = useRef<HTMLButtonElement>(null);
-  const [selection, setSelection] = useState<{
-    message: string;
-    documentId: string;
-  }>();
+  const [selection, setSelection] = useState<SourceSelection>();
 
   const library = useDocuments(() => setMenu("documents"));
   const { documents, indexing, deleteDocument, ready, feedback, sample, pickFile } = library;
@@ -56,11 +52,7 @@ export default function App() {
       messagesApi.list(chat!.id, signal),
   });
   const history = messages.data ?? [];
-  const current =
-    history.find((m) => m.id === selection?.message) ??
-    history.filter((m) => m.role === "assistant").at(-1);
-  const active =
-    current?.id === selection?.message ? selection?.documentId : undefined;
+
   const sidebar = drawer === "library";
   const showingSources = drawer === "sources";
 
@@ -97,17 +89,10 @@ export default function App() {
       thread.current.scrollTop =
         history.length || ask.isPending ? thread.current.scrollHeight : 0;
   }, [chat?.id, history.length, ask.isPending]);
-  useEffect(() => {
-    if (selection) {
-      selectedCard.current?.focus({ preventScroll: true });
-      selectedCard.current?.scrollIntoView({ block: "nearest" });
-    } else if (showingSources) closeSources.current?.focus();
-  }, [selection, showingSources]);
 
   useEffect(() => {
     if (sidebar) closeWorkspace.current?.focus();
   }, [sidebar]);
-
 
   function dismissDocuments() {
     setMenu(undefined);
@@ -223,7 +208,6 @@ export default function App() {
     !!draft.trim() &&
     !busy &&
     !(chat && (messages.isLoading || !messages.data));
-
 
   return (
     <div
@@ -372,32 +356,15 @@ export default function App() {
                 <div className="reply">
                   {message.content}
                   <div className="citations">
-                    {message.sources.map((source) => {
-                      const selected =
-                        current?.id === message.id &&
-                        source.document_id === active;
-                      return (
-                        <button
-                          key={source.document_id}
-                          aria-pressed={selected}
-                          onClick={(event) => {
-                            setSelection({
-                              message: message.id,
-                              documentId: source.document_id,
-                            });
-                            if (
-                              window.matchMedia("(max-width: 1049px)").matches
-                            )
-                              openDrawer("sources", event.currentTarget);
-                          }}
-                        >
-                          {selected && <Check />}
-                          {citation(source, message.sources)}
-                          {source.pages.length > 0 && " · " + pages(source)}
-                        </button>
-                      );
-                    })}
-                    {!message.sources.length && <small>No sources cited</small>}
+                    <SourceCitations
+                      message={message}
+                      selection={selection}
+                      onSelect={(next, trigger) => {
+                        setSelection(next);
+                        if (window.matchMedia("(max-width: 1049px)").matches)
+                          openDrawer("sources", trigger);
+                      }}
+                    />
                     <CopyAnswer content={message.content} />
                   </div>
                 </div>
@@ -468,50 +435,15 @@ export default function App() {
           </p>
         </form>
       </main>
-      <aside className="sources" id="sources" aria-label="Sources">
-        <header>
-          <h2>Sources</h2>
-          <button
-            className="drawerControl"
-            ref={closeSources}
-            aria-label="Close sources"
-            onClick={dismissDrawer}
-          >
-            <X />
-          </button>
-        </header>
-        <div className="scroll" key={current?.id}>
-          {!current?.sources.length && (
-            <p className="emptySources">
-              {current
-                ? "No sources cited for this answer."
-                : messages.isLoading
-                  ? "Loading sources\u2026"
-                  : "Cited documents and page numbers will appear here after your first answer."}
-            </p>
-          )}
-          {current?.sources.map((source) => (
-            <button
-              key={source.document_id}
-              ref={source.document_id === active ? selectedCard : null}
-              className="card"
-              aria-pressed={source.document_id === active}
-              onClick={() =>
-                setSelection({
-                  message: current.id,
-                  documentId: source.document_id,
-                })
-              }
-            >
-              <span>
-                <PdfIcon />
-                {citation(source, current.sources)}
-              </span>
-              {source.pages.length > 0 && <strong>{pages(source)}</strong>}
-            </button>
-          ))}
-        </div>
-      </aside>
+      <SourcesPanel
+        history={history}
+        loading={messages.isLoading}
+        selection={selection}
+        onSelect={setSelection}
+        showingSources={showingSources}
+        closeSources={closeSources}
+        dismissDrawer={dismissDrawer}
+      />
     </div>
   );
 }

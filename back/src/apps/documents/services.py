@@ -9,6 +9,7 @@ from src.apps.documents.models import Document, Status, UploadIntent
 from src.apps.documents.repositories import Documents
 from src.apps.documents.schemas import BulkResult, DocumentView, Outcome
 from src.apps.documents.upload import PdfUpload
+from src.apps.retrieval.models import Space
 from src.apps.retrieval.services import Retrieval
 from src.infrastructure.database.base import Sessions
 from src.infrastructure.storage.minio import ObjectStore
@@ -17,6 +18,11 @@ from src.shared.errors import AppError, Details
 from src.shared.workspace import get_current_workspace
 
 logger = logging.getLogger(__name__)
+
+
+async def queue_reindex(sessions: Sessions, workspace: UUID, space: Space) -> int:
+    async with sessions.begin() as session:
+        return await Documents(session, workspace).queue_reindex(space)
 
 
 def missing() -> AppError:

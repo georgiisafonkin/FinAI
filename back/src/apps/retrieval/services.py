@@ -6,8 +6,8 @@ from anyio import to_thread
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.apps.retrieval.extraction import Extractor
-from src.apps.retrieval.models import Chunk
-from src.apps.retrieval.repositories import ChunkRepository, Space
+from src.apps.retrieval.models import Chunk, Space
+from src.apps.retrieval.repositories import ChunkRepository
 from src.apps.retrieval.schemas import Evidence
 from src.core.config import Settings
 from src.infrastructure.database.base import Sessions
@@ -19,9 +19,7 @@ class Retrieval:
     def __init__(self, sessions: Sessions, embedder: Embedder, settings: Settings) -> None:
         self.sessions = sessions
         self.embedder = embedder
-        self.space = Space(
-            settings.embedding_provider, settings.embedding_model, settings.embedding_dimension
-        )
+        self.space = Space.from_settings(settings)
         self.size = settings.chunk_size
         self.overlap = settings.chunk_overlap
         self.batch_size = settings.embedding_batch_size
@@ -32,7 +30,8 @@ class Retrieval:
         async with self.sessions() as session:
             if await ChunkRepository(workspace, self.space).incompatible(session):
                 raise RuntimeError(
-                    "Incompatible embedding space. Restore the previous embedding settings or reindex every document before starting."
+                    "Incompatible ready documents. Restore the previous embedding settings or "
+                    "stop the backend and run 'uv run python -m src.reindex' before restarting."
                 )
 
     async def available(self, workspace: UUID) -> bool:

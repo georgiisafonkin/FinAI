@@ -29,7 +29,7 @@ export function documentFeedback(
   if (loading) return "Checking PDFs…";
   if (error) return "Could not refresh PDFs. Check Documents.";
   if (!transfer && !Object.values(counts).some(Boolean))
-    return "Upload a PDF and wait until it’s ready to ask questions.";
+    return "You can send a message now. Answers require an indexed PDF.";
 
   const { ready, pending, processing, failed } = counts;
   const summary = [

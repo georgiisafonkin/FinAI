@@ -62,7 +62,7 @@ export function DocumentRow({ doc, duplicate, ref, disabled, onRetry, onDelete }
         onClick={() => {
           if (
             window.confirm(
-              `Delete “${doc.filename}” from the workspace? Earlier citations will be marked as deleted.`,
+              `Delete “${doc.filename}” from all chats in this workspace? Earlier citations will be marked as deleted.`,
             )
           )
             onDelete();

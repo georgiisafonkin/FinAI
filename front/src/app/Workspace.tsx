@@ -30,16 +30,18 @@ export function Workspace() {
   const client = useQueryClient();
   const file = useRef<HTMLInputElement>(null);
   const library = useDocuments(
+    chat?.id,
     navigation.documents.open,
     navigation.showDocuments,
     (id, error) => reconcileDeletion(client, id, error),
   );
-  const { documents, indexing, deleteDocument, ready, feedback, sample } = library;
-  const { chats, create, deleteChat, createForQuestion } = useChats(chat, openChat);
+  const { documents, indexing, deleteDocument, feedback, sample } = library;
+  const { chats, create, deleteChat, createForQuestion } = useChats(chat, openChat, library.forgetChat);
   const { messages, ask } = useMessages({
     chat,
     createChat: async (content) => {
       const created = await createForQuestion(content);
+      library.adoptDraft(created.id);
       setChat(created);
       return created;
     },
@@ -69,9 +71,8 @@ export function Workspace() {
     [documents, chats, messages],
     [indexing, ask, deleteChat, deleteDocument],
   );
-  const uploadDisabled = unavailable || library.busy;
+  const uploadDisabled = unavailable || naming || library.busy;
   const sendingEnabled =
-    ready > 0 &&
     !unavailable &&
     !naming &&
     !busy &&

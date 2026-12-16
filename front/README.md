@@ -12,11 +12,17 @@ Open [localhost:3000](http://localhost:3000). Vite proxies `/api` to the local b
 ## Try the receipt
 
 1. Choose **Try a sample document** to upload [demo-receipt.pdf](src/assets/demo-receipt.pdf) through the same API as **Upload PDF**. If the receipt already exists, FinAI reuses the document ID returned by the server. Use synthetic data in this shared workspace. The server sends document text and questions to external providers.
-2. An accepted upload is stored immediately. The composer shows upload and indexing progress. You can draft a question at any time and send it once at least one PDF is ready. Other PDFs can continue indexing. If indexing fails, open **Documents**, review the affected row or expand **Show details** and choose **Retry indexing** after resolving the cause. The list refreshes every 2.5 seconds during indexing. Use the refresh icon next to **Documents** for a manual update.
+2. An accepted upload is stored immediately. The composer shows upload and indexing progress. You can send a message at any time. Without a ready PDF, the assistant replies that it lacks supporting information. Other PDFs can continue indexing. If indexing fails, open **Documents**, review the affected row or expand **Show details** and choose **Retry indexing** after resolving the cause. The list refreshes every 2.5 seconds during indexing. Use the refresh icon next to **Documents** for a manual update.
 3. Select **What is the total amount on this receipt?** to submit the question. For a custom question, press Enter to send or Shift+Enter for a new line.
 4. **Sources** shows the latest answer’s citations by filename and page. Click a citation to focus its entry. On narrow screens, open the drawer with **Sources** and close it with Escape or the close button.
 5. Choose **New chat** to edit the selected default title in the header. Press Enter or **Save** to create the chat with a nonblank title of up to 200 characters, even with no ready PDFs. Escape or **Cancel** discards the draft. The API only accepts titles at creation. Sending a question without selecting a chat still creates one using the first 80 characters of the question. Reopen conversations under **Recent chats**.
 6. Use the trash icon beside a chat or document and confirm deletion. Deleting a chat removes its history. Deleting a document affects the shared workspace and marks its earlier citations as deleted.
+
+## Chat document lists
+
+The Documents menu shows PDFs linked to the selected chat in this browser. New named chats start empty. Uploads made before selecting a chat stay in a local draft until the first question creates a chat. Reopen a chat after reloading to see its list. Upload an existing PDF again to link it to another chat or restore an older, unlinked document.
+
+Only chat and document IDs are saved in local storage. Clearing site data removes these links. Search and deletion still apply to the entire workspace, so an answer can cite a PDF outside the current list.
 
 ## Preferences and connection
 

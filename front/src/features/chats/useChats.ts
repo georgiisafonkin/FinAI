@@ -4,7 +4,11 @@ import { queryKeys } from "../../api/queryKeys";
 import type { Chat } from "../../api/types";
 import { titleFromQuestion } from "./chatTitle";
 
-export function useChats(chat: Chat | undefined, openChat: (next?: Chat) => void) {
+export function useChats(
+  chat: Chat | undefined,
+  openChat: (next?: Chat) => void,
+  forgetChat: (id: string) => void,
+) {
   const client = useQueryClient();
   const chats = useQuery({
     queryKey: queryKeys.chats,
@@ -34,6 +38,7 @@ export function useChats(chat: Chat | undefined, openChat: (next?: Chat) => void
   const deleteChat = useMutation({
     mutationFn: chatsApi.remove,
     onSuccess: (_, id) => {
+      forgetChat(id);
       if (id === chat?.id) openChat();
       client.removeQueries({ queryKey: queryKeys.messages.byChat(id) });
     },

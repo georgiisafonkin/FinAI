@@ -1,0 +1,30 @@
+# FinAI frontend
+
+This React and TypeScript client uses the [FinAI API](../back/openapi.json). Start the [backend](../back/README.md) on `127.0.0.1:8000` and run the following from `front/` with Node.js 22.12+ and npm.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [localhost:3000](http://localhost:3000). Vite proxies `/api` to the local backend during development and preview. Run `npm run build` for type checking and a production bundle in `dist/`. A production host must forward `/api/v1` to the backend on the same origin.
+
+## Try the receipt
+
+1. Choose **Try a sample document** to upload [demo-receipt.pdf](demo-receipt.pdf) through the same API as **Upload PDF**. If the receipt already exists, FinAI reuses the document ID returned by the server. Use synthetic data in this shared workspace. The server sends document text and questions to external providers.
+2. Watch the status change from **Pending** or **Processing** to **Ready**. The list refreshes every 2.5 seconds during indexing. Use the refresh icon next to **Documents** for a manual update.
+3. Select **What is the total amount on this receipt?** to submit the question. For a custom question, press Enter to send or Shift+Enter for a new line.
+4. **Sources** shows the latest answer’s citations by filename and page. Click a citation to focus its entry. On narrow screens, open the drawer with **Sources** and close it with Escape or the close button.
+5. Choose **New chat** or reopen an existing chat under **Recent chats**. The server stores conversations. The first question supplies the title, limited to 80 characters.
+
+## Preferences and connection
+
+Open **Settings** at the bottom of the sidebar to choose **System**, **Light**, or **Dark**. System follows your device by default. The browser saves the selection locally.
+
+The sample requires a running backend. If FinAI cannot connect, restore the service and select **Retry** to refresh the workspace. Retry does not resubmit uploads or questions.
+
+## API limits
+
+- Open the paperclip menu beside the question input to view files or upload one searchable PDF at a time. The server defaults to 20 MiB and rejects duplicates. Image-only scans require OCR, which the backend does not provide.
+- All ready documents are searchable across chats. The API has no per-question document selector.
+- Answers are plain text. Citations include filenames, page numbers and deletion status. The API exposes neither excerpts nor PDF downloads. Answers can have no citations when evidence is insufficient.

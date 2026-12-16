@@ -1,15 +1,15 @@
-import json
 import re
 from dataclasses import replace
-from typing import TypedDict
+from typing import Literal, TypedDict
 from uuid import UUID
 
 from langgraph.graph import END, START, StateGraph
 from langsmith import tracing_context
 
 from src.apps.rag import prompts
+from src.apps.rag.graph.evidence import encode, passages, references, select_evidence
 from src.apps.rag.graph.grounding import abstain, exhaustive, language, needs_context, validate
-from src.apps.rag.schemas import Answer, Grounded, HistoryEntry, Rewrite
+from src.apps.rag.schemas import Answer, Grounded, HistoryEntry, Rewrite, answer_schema
 from src.apps.retrieval.schemas import Evidence
 from src.apps.retrieval.services import Retrieval
 from src.core.logging import event, stage
@@ -22,18 +22,15 @@ class State(TypedDict, total=False):
     history: list[HistoryEntry]
     query: str
     vector: list[float]
+    retry: Literal["evidence", "citations"]
     hits: list[Evidence]
     evidence: list[Evidence]
     response: Generation[Grounded]
     result: Answer
 
 
-def passage(chunk: Evidence) -> dict[str, str]:
-    return {"chunk_id": str(chunk.chunk_id), "filename": chunk.filename, "text": chunk.text}
-
-
-def encode(value: object) -> str:
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+def combined(first: int | None, second: int | None) -> int | None:
+    return first + second if first is not None and second is not None else None
 
 
 class RagService:
@@ -46,6 +43,7 @@ class RagService:
         builder.add_node("embed", self.embed)
         builder.add_node("search", self.search)
         builder.add_node("select", self.select)
+        builder.add_node("expand", self.expand)
         builder.add_node("generate", self.generate)
         builder.add_node("validate", self.validate_answer)
         builder.add_node("abstain", self.fallback)
@@ -60,8 +58,21 @@ class RagService:
         builder.add_conditional_edges(
             "select", lambda s: "generate" if s["evidence"] else "abstain", ["generate", "abstain"]
         )
-        builder.add_edge("generate", "validate")
-        builder.add_edge("validate", END)
+        builder.add_conditional_edges(
+            "generate",
+            lambda s: (
+                "expand" if not s["response"].value.supported and not s.get("retry") else "validate"
+            ),
+            ["expand", "validate"],
+        )
+        builder.add_conditional_edges(
+            "expand",
+            lambda s: "generate" if s["evidence"] else "validate",
+            ["generate", "validate"],
+        )
+        builder.add_conditional_edges(
+            "validate", lambda s: END if "result" in s else "generate", [END, "generate"]
+        )
         builder.add_edge("abstain", END)
         self.graph = builder.compile()
 
@@ -109,19 +120,24 @@ class RagService:
         return State(vector=await self.retrieval.embed_query(state["query"]))
 
     async def search(self, state: State) -> State:
-        return State(hits=await self.retrieval.search(state["workspace"], state["vector"]))
+        hits = await self.retrieval.search(state["workspace"], state["vector"], state["query"])
+        return State(hits=hits)
 
     async def select(self, state: State) -> State:
-        # UTF-8 byte length is a conservative ceiling for text tokens, including JSON escaping.
-        remaining = self.budget - 2
-        evidence = []
-        for hit in state["hits"]:
-            cost = len(encode(passage(hit)).encode("utf-8")) + 1
-            if cost <= remaining:
-                evidence.append(hit)
-                remaining -= cost
-        event("rag.evidence.selected", matches=len(state["hits"]), passages=len(evidence))
-        return State(evidence=evidence)
+        return State(evidence=select_evidence(state["hits"], self.budget, []))
+
+    async def expand(self, state: State) -> State:
+        # Reuse the query vector, recheck readiness and never ask twice about the same evidence.
+        event("rag.search.expanding", reason="unsupported")
+        hits = await self.retrieval.search(
+            state["workspace"], state["vector"], state["query"], expanded=True
+        )
+        evidence = select_evidence(hits, self.budget, state["evidence"])
+        previous = {hit.chunk_id for hit in state["evidence"]}
+        if not any(hit.chunk_id not in previous for hit in evidence):
+            event("rag.generate.skipped", reason="no_new_evidence")
+            evidence = []
+        return State(hits=hits, evidence=evidence, retry="evidence")
 
     async def generate(self, state: State) -> State:
         data = encode(
@@ -129,18 +145,39 @@ class RagService:
                 "question": state["question"],
                 "language": language(state["question"]),
                 "search_query": state["query"],
-                "evidence": [passage(hit) for hit in state["evidence"]],
+                "evidence": passages(state["evidence"]),
             }
         )
-        with stage("rag.generate") as stats:
-            response = await self.generator.generate(prompts.ANSWER, data, Grounded)
+        labels = tuple(references(state["evidence"]))
+        retry = state.get("retry")
+        instructions = prompts.ANSWER + "\nAllowed chunk_ids: " + encode(labels)
+        if retry == "citations":
+            instructions += "\n" + prompts.CORRECT_CITATIONS
+        with stage("rag.generate", attempt=2 if retry else 1, retry_reason=retry) as stats:
+            response = await self.generator.generate(instructions, data, answer_schema(labels))
             stats.update(input_tokens=response.input_tokens, output_tokens=response.output_tokens)
+            if previous := state.get("response"):
+                response = replace(
+                    response,
+                    input_tokens=combined(previous.input_tokens, response.input_tokens),
+                    output_tokens=combined(previous.output_tokens, response.output_tokens),
+                )
             return State(response=response)
 
     async def validate_answer(self, state: State) -> State:
         response = state["response"]
-        sources = validate(response.value, state["evidence"])
-        event("rag.citations.checked", sources=len(sources))
+        sources, reason = validate(response.value, state["evidence"])
+        event(
+            "rag.citations.checked",
+            sources=len(sources),
+            reason=reason,
+            citations=len(response.value.chunk_ids),
+            allowed=len(state["evidence"]),
+        )
+        # Evidence expansion and ID correction share one extra generation.
+        if not state.get("retry") and reason in {"unknown_chunk_id", "missing_chunk_ids"}:
+            event("rag.citations.retrying", reason=reason)
+            return State(retry="citations")
         if not sources:
             event(
                 "rag.abstained",

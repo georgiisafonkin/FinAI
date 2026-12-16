@@ -1,10 +1,12 @@
+from dataclasses import replace
 from uuid import UUID
 
-from sqlalchemy import and_, case, delete, select, text
+from sqlalchemy import Select, and_, case, delete, func, select, text, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.apps.documents.models import Document, Status
-from src.apps.retrieval.models import Chunk, Space
+from src.apps.retrieval.models import KEYWORDS, Chunk, Space
+from src.apps.retrieval.ranking import keywords
 from src.apps.retrieval.schemas import Evidence
 
 
@@ -47,13 +49,10 @@ class ChunkRepository:
         if await self.lock_processing(session, document_id):
             await session.execute(delete(Chunk).where(Chunk.document_id == document_id))
 
-    async def nearest(
-        self, session: AsyncSession, vector: list[float], threshold: float, limit: int
-    ) -> list[Evidence]:
-        # PostgreSQL may reorder WHERE predicates. Never evaluate cosine distance
-        # for another space, even while pending documents still have old vectors.
+    def _passages(self, vector: list[float]) -> Select[UUID, UUID, str, int, int, str, float, int]:
+        # CASE protects cosine distance even if PostgreSQL reorders WHERE predicates.
         distance = case((self.compatible, Chunk.embedding.cosine_distance(vector)))
-        query = (
+        return (
             select(
                 Chunk.id,
                 Chunk.document_id,
@@ -62,10 +61,62 @@ class ChunkRepository:
                 Chunk.page_end,
                 Chunk.text,
                 (1.0 - distance).label("similarity"),
+                Chunk.chunk_index,
             )
             .join(Document)
-            .where(self.scope, self.compatible, distance <= 1.0 - threshold)
-            .order_by(distance, Chunk.id)
+            .where(self.scope, self.compatible)
+        )
+
+    async def candidates(
+        self, session: AsyncSession, vector: list[float], query: str, threshold: float, limit: int
+    ) -> tuple[list[Evidence], list[Evidence]]:
+        passages = self._passages(vector)
+        score = passages.selected_columns.similarity
+        base = passages.where(score >= threshold)
+        nearest = base.order_by(score.desc(), Chunk.id).limit(limit)
+        semantic = [Evidence(*row) for row in await session.execute(nearest)]
+        russian, english = keywords(query)
+        if not semantic or not (russian or english):
+            return semantic, []
+
+        terms = [
+            func.to_tsquery(config, words)
+            for config, words in (("russian", russian), ("english", english))
+            if words
+        ]
+        tsquery = terms[0] if len(terms) == 1 else terms[0].op("||")(terms[1])
+        # Rank keyword matches over the entire eligible corpus.
+        ranked = (
+            base.where(KEYWORDS.bool_op("@@")(tsquery))
+            .order_by(func.ts_rank(KEYWORDS, tsquery).desc(), score.desc(), Chunk.id)
             .limit(limit)
         )
-        return [Evidence(*row) for row in await session.execute(query)]
+        return semantic, [Evidence(*row) for row in await session.execute(ranked)]
+
+    async def neighbors(
+        self, session: AsyncSession, anchors: list[Evidence], vector: list[float]
+    ) -> list[Evidence]:
+        # Only immediate predecessors and successors in the same document. Never
+        # jump over blank pages or expose text from incompatible or deleted rows.
+        positions = {
+            (hit.document_id, hit.chunk_index + delta)
+            for hit in anchors
+            for delta in (-1, 1)
+            if hit.chunk_index + delta >= 0
+        }
+        if not positions:
+            return []
+        query = self._passages(vector).where(
+            tuple_(Chunk.document_id, Chunk.chunk_index).in_(list(positions))
+        )
+        found = {
+            (row.document_id, row.chunk_index): replace(Evidence(*row), neighbor=True)
+            for row in await session.execute(query)
+        }
+        neighbors: list[Evidence] = []
+        for hit in anchors:
+            for delta in (-1, 1):
+                key = (hit.document_id, hit.chunk_index + delta)
+                if key in found and abs(found[key].page_start - hit.page_start) <= 1:
+                    neighbors.append(found.pop(key))
+        return neighbors

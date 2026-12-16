@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.apps.retrieval.extraction import Extractor, Passage
 from src.apps.retrieval.models import Chunk, Space
+from src.apps.retrieval.ranking import rerank
 from src.apps.retrieval.repositories import ChunkRepository
 from src.apps.retrieval.schemas import Evidence
 from src.core.config import Settings
@@ -44,13 +45,29 @@ class Retrieval:
         with stage("embedding.query", provider=self.space.provider, model=self.space.model):
             return await self.embedder.query(query)
 
-    async def search(self, workspace: UUID, vector: list[float]) -> list[Evidence]:
-        with stage("retrieval.search", limit=self.limit, threshold=self.threshold) as stats:
+    async def search(
+        self, workspace: UUID, vector: list[float], query: str, *, expanded: bool = False
+    ) -> list[Evidence]:
+        limit = self.limit * (2 if expanded else 1)
+        repository = ChunkRepository(workspace, self.space)
+        with stage(
+            "retrieval.search", limit=limit, threshold=self.threshold, expanded=expanded
+        ) as stats:
             async with self.sessions() as session:
-                hits = await ChunkRepository(workspace, self.space).nearest(
-                    session, vector, self.threshold, self.limit
+                semantic, lexical = await repository.candidates(
+                    session, vector, query, self.threshold, 2 * limit
                 )
-            stats["matches"] = len(hits)
+                anchors = rerank(semantic, lexical, query, limit)
+                neighbor_limit = 6 if expanded else 3
+                nearby = await repository.neighbors(session, anchors[:neighbor_limit], vector)
+            ids = {hit.chunk_id for hit in anchors}
+            hits = anchors + [hit for hit in nearby if hit.chunk_id not in ids]
+            stats.update(
+                semantic=len(semantic),
+                lexical=len(lexical),
+                matches=len(anchors),
+                neighbors=len(hits) - len(anchors),
+            )
             for rank, hit in enumerate(hits, 1):
                 event(
                     "retrieval.match",
@@ -58,6 +75,8 @@ class Retrieval:
                     rank=rank,
                     document_id=hit.document_id,
                     page=hit.page_start,
+                    chunk_index=hit.chunk_index,
+                    neighbor=hit.neighbor,
                     score=round(hit.score, 5),
                 )
             return hits

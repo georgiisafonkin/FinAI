@@ -1,6 +1,7 @@
 import re
 from uuid import UUID
 
+from src.apps.rag.graph.evidence import references
 from src.apps.rag.schemas import Answer, Citation, Grounded
 from src.apps.retrieval.schemas import Evidence
 
@@ -66,24 +67,24 @@ def _figures(text: str) -> set[str]:
     return {number.replace("−", "-") for number in NUMBER.findall(text)}
 
 
-def validate(draft: Grounded, evidence: list[Evidence]) -> list[Citation]:
-    by_id = {str(chunk.chunk_id): chunk for chunk in evidence}
-    if (
-        not draft.supported
-        or not draft.answer.strip()
-        or "\x00" in draft.answer
-        or not draft.chunk_ids
-        or any(key not in by_id for key in draft.chunk_ids)
-    ):
-        return []
+def validate(draft: Grounded, evidence: list[Evidence]) -> tuple[list[Citation], str | None]:
+    by_id = references(evidence)
+    if not draft.supported:
+        return [], "unsupported"
+    if not draft.answer.strip() or "\x00" in draft.answer:
+        return [], "invalid_answer"
+    if not draft.chunk_ids:
+        return [], "missing_chunk_ids"
+    if any(key not in by_id for key in draft.chunk_ids):
+        return [], "unknown_chunk_id"
     cited = [by_id[key] for key in dict.fromkeys(draft.chunk_ids)]
     text = "\n".join(chunk.text for chunk in cited)
-    if any(key in draft.answer for key in by_id):
-        return []
+    if re.search(r"\bsource_\d+\b", draft.answer, re.I):
+        return [], "inline_chunk_id"
     if any(unit.search(draft.answer) and not unit.search(text) for unit in UNITS):
-        return []
+        return [], "unsupported_unit"
     if not _figures(draft.answer).issubset(_figures(text)):
-        return []
+        return [], "unsupported_figure"
     groups: dict[UUID, set[int]] = {}
     names: dict[UUID, str] = {}
     for chunk in cited:
@@ -91,4 +92,4 @@ def validate(draft: Grounded, evidence: list[Evidence]) -> list[Citation]:
         groups.setdefault(chunk.document_id, set()).update(
             range(chunk.page_start, chunk.page_end + 1)
         )
-    return [Citation(key, names[key], sorted(groups[key])) for key in sorted(groups)]
+    return [Citation(key, names[key], sorted(groups[key])) for key in sorted(groups)], None

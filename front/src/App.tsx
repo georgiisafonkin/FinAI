@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   Files,
+  Copy,
   Menu,
   MessageSquare,
   Unplug,
@@ -45,6 +46,31 @@ function PdfIcon() {
         PDF
       </text>
     </svg>
+  );
+}
+
+function CopyAnswer({ content }: { content: string }) {
+  const [label, setLabel] = useState("Copy answer");
+  useEffect(() => {
+    if (label === "Copy answer") return;
+    const timer = setTimeout(() => setLabel("Copy answer"), 2000);
+    return () => clearTimeout(timer);
+  }, [label]);
+  return (
+    <button
+      className="copy"
+      title={label}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(content);
+          setLabel("Copied");
+        } catch {
+          setLabel("Copy failed");
+        }
+      }}
+    >
+      {label === "Copy answer" ? <Copy /> : label}
+    </button>
   );
 }
 
@@ -436,6 +462,7 @@ export default function App() {
                       );
                     })}
                     {!message.sources.length && <small>No sources cited</small>}
+                    <CopyAnswer content={message.content} />
                   </div>
                 </div>
               </article>

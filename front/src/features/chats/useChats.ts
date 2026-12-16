@@ -14,13 +14,20 @@ export function useChats(chat: Chat | undefined, openChat: (next?: Chat) => void
   async function createChat(title: string) {
     const created = await chatsApi.create(title);
     client.setQueryData(queryKeys.messages.byChat(created.id), []);
-    void client.invalidateQueries({ queryKey: queryKeys.chats });
+    // Show the chat immediately. The completed action refreshes server ordering.
+    client.setQueryData<Chat[]>(queryKeys.chats, (previous) =>
+      previous && [created, ...previous.filter((item) => item.id !== created.id)],
+    );
     return created;
   }
+
   const create = useMutation({
     networkMode: "always",
     mutationFn: createChat,
-    onSuccess: (created) => openChat(created),
+    onSuccess: (created) => {
+      openChat(created);
+      void client.invalidateQueries({ queryKey: queryKeys.chats });
+    },
   });
   const deleteChat = useMutation({
     mutationFn: chatsApi.remove,

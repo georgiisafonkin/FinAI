@@ -18,7 +18,7 @@ export function useMessages({ chat, createChat, onAnswered }: Options) {
 
   const ask = useMutation({
     mutationFn: async (content: string) => {
-      const target = chat ?? await createChat(content);
+      const target = chat ?? (await createChat(content));
       const answer = await messagesApi.send(target.id, content);
       return { target, answer };
     },
@@ -26,11 +26,14 @@ export function useMessages({ chat, createChat, onAnswered }: Options) {
       const queryKey = queryKeys.messages.byChat(target.id);
       await client.cancelQueries({ queryKey });
       // Only the assistant message is returned. Reconcile the question ID with saved history.
-      client.setQueryData<Message[]>(queryKey, (previous = []) => [
-        ...previous,
-        { role: "user", content, id: "question-" + answer.id, sources: [] },
-        answer,
-      ]);
+      client.setQueryData<Message[]>(queryKey, (previous = []) => {
+        if (previous.some((message) => message.id === answer.id)) return previous;
+        return [
+          ...previous,
+          { role: "user", content, id: "question-" + answer.id, sources: [] },
+          answer,
+        ];
+      });
       onAnswered();
       void client.invalidateQueries({ queryKey });
     },

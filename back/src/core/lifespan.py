@@ -13,6 +13,7 @@ from src.apps.rag.graph.workflow import RagService
 from src.apps.retrieval.services import Retrieval
 from src.core.config import Settings
 from src.core.logging import configure_logging, event, stage
+from src.infrastructure.embeddings.cloudru import CloudRuEmbeddings
 from src.infrastructure.embeddings.gigachat import GigaChatEmbeddings
 from src.infrastructure.embeddings.google import GoogleEmbeddings
 from src.infrastructure.llm.gigachat import GigaChatGenerator
@@ -68,11 +69,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         ):
             # Personal GigaChat accounts share one concurrent request across both APIs.
             gigachat_slot = asyncio.Lock()
-            embedder = (
-                GigaChatEmbeddings(settings, gigachat_slot)
-                if settings.embedding_provider == "gigachat"
-                else GoogleEmbeddings(settings)
-            )
+            embedder: GigaChatEmbeddings | CloudRuEmbeddings | GoogleEmbeddings
+            if settings.embedding_provider == "gigachat":
+                embedder = GigaChatEmbeddings(settings, gigachat_slot)
+            elif settings.embedding_provider == "cloudru":
+                embedder = CloudRuEmbeddings(settings)
+            else:
+                embedder = GoogleEmbeddings(settings)
             stack.push_async_callback(embedder.close)
             generator = (
                 GigaChatGenerator(settings, gigachat_slot)

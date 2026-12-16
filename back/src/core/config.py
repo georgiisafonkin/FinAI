@@ -6,7 +6,9 @@ from sqlalchemy import URL
 
 type Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 type Secret = Annotated[SecretStr, Field(min_length=1)]
+CLOUDRU_URL = "https://foundation-models.api.cloud.ru/v1"
 EMBEDDING_DEFAULTS = {
+    "cloudru": ("ai-sage/Giga-Embeddings-instruct-480M", 1024),
     "gigachat": ("EmbeddingsGigaR", 2560),
     "google_genai": ("gemini-embedding-2", 768),
 }
@@ -65,7 +67,7 @@ class Settings(DatabaseSettings):
     )
     gigachat_ca_file: FilePath | None = None
 
-    embedding_provider: Literal["gigachat", "google_genai"] = "gigachat"
+    embedding_provider: Literal["gigachat", "google_genai", "cloudru"] = "gigachat"
     embedding_model: Name = Field(
         default_factory=lambda data: EMBEDDING_DEFAULTS[data["embedding_provider"]][0]
     )
@@ -100,8 +102,21 @@ class Settings(DatabaseSettings):
         if self.chunk_overlap >= self.chunk_size:
             raise ValueError("CHUNK_OVERLAP must be smaller than CHUNK_SIZE.")
         model, dimension = EMBEDDING_DEFAULTS[self.embedding_provider]
-        if self.embedding_provider == "gigachat" and self.embedding_model != model:
-            raise ValueError(f"Use EMBEDDING_MODEL={model} with the GigaChat adapter.")
+        if self.embedding_base_url and (
+            self.embedding_provider == "cloudru"
+            or self.embedding_base_url.host == "foundation-models.api.cloud.ru"
+        ):
+            if (
+                self.embedding_provider != "cloudru"
+                or str(self.embedding_base_url).rstrip("/") != CLOUDRU_URL
+            ):
+                raise ValueError(
+                    f"Use EMBEDDING_PROVIDER=cloudru with EMBEDDING_BASE_URL={CLOUDRU_URL}."
+                )
+        if self.embedding_provider != "google_genai" and self.embedding_model != model:
+            raise ValueError(
+                f"Use EMBEDDING_MODEL={model} with the {self.embedding_provider} adapter."
+            )
         if self.embedding_dimension != dimension:
             raise ValueError(
                 f"Use EMBEDDING_DIMENSION={dimension} for {self.embedding_provider} and reindex after switching models."

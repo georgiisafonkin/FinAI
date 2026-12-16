@@ -14,7 +14,7 @@ from time import monotonic
 from typing import LiteralString
 from uuid import UUID
 
-from httpx import TimeoutException
+from httpx import HTTPStatusError, TimeoutException
 from sqlalchemy.exc import SQLAlchemyError
 
 from src.shared.errors import AppError, ProviderError
@@ -64,7 +64,11 @@ def failure_fields(exc: Exception) -> Fields:
             fields["reason"] = "timeout"
             break
         code = getattr(cause, "code", None)
-        status = getattr(cause, "status_code", None)
+        status = (
+            cause.response.status_code
+            if isinstance(cause, HTTPStatusError)
+            else getattr(cause, "status_code", None)
+        )
         if isinstance(code, str) and code in {
             "NoSuchKey",
             "NoSuchBucket",

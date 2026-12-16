@@ -1,3 +1,4 @@
+import logging
 import re
 from collections.abc import Generator, Iterator
 from dataclasses import dataclass
@@ -7,6 +8,7 @@ from typing import BinaryIO, cast
 import pdfplumber
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
+from src.core.logging import event
 from src.shared.errors import AppError
 
 # Repeat short scale notes and year columns, never rows containing amounts.
@@ -35,6 +37,7 @@ class Extractor:
         self.size = size
         self.overlap = overlap
         self.page_count = 0
+        self.current_page: int | None = None
 
     def split(self, text: str) -> Iterator[str]:
         labels = [
@@ -69,12 +72,22 @@ class Extractor:
         try:
             with pdfplumber.open(cast(BufferedReader, file)) as pdf:
                 self.page_count = len(pdf.pages)
+                event("pdf.opened", pages=self.page_count)
                 for page in pdf.pages:
+                    self.current_page = page.page_number
                     try:
                         # A single spatial text pass includes table rows and nearby notes.
                         text = page.dedupe_chars().extract_text(x_tolerance=2, y_tolerance=3)
+                        count = 0
                         for chunk in self.split(text.replace("\x00", "")):
+                            count += 1
                             yield Passage(page.page_number, chunk)
+                        event(
+                            "pdf.page.extracted",
+                            level=logging.DEBUG,
+                            page=page.page_number,
+                            chunks=count,
+                        )
                     finally:
                         page.close()
         except Exception:

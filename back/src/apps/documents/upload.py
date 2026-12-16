@@ -7,6 +7,7 @@ from fastapi import Request
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
+from src.core.logging import event
 from src.shared.errors import AppError
 
 
@@ -54,6 +55,7 @@ class PdfParser(MultiPartParser):
 
 
 async def read_pdf(request: Request) -> AsyncGenerator[PdfUpload]:
+    event("document.upload.started")
     if (
         request.headers.get("content-type", "").split(";")[0].strip().lower()
         != "multipart/form-data"
@@ -81,6 +83,7 @@ async def read_pdf(request: Request) -> AsyncGenerator[PdfUpload]:
                 "Use a .pdf filename, application/pdf media type and a valid PDF signature.",
             )
         await upload.seek(0)
+        event("document.upload.validated", size_bytes=parser.size)
         yield PdfUpload(filename, parser.size, parser.digest.hexdigest(), upload.file)
     finally:
         await form.close()

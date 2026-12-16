@@ -1,3 +1,4 @@
+import logging
 from itertools import islice
 from typing import BinaryIO
 from uuid import UUID
@@ -5,11 +6,12 @@ from uuid import UUID
 from anyio import to_thread
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.apps.retrieval.extraction import Extractor
+from src.apps.retrieval.extraction import Extractor, Passage
 from src.apps.retrieval.models import Chunk, Space
 from src.apps.retrieval.repositories import ChunkRepository
 from src.apps.retrieval.schemas import Evidence
 from src.core.config import Settings
+from src.core.logging import event, stage
 from src.infrastructure.database.base import Sessions
 from src.shared.errors import AppError
 from src.shared.providers import Embedder
@@ -39,13 +41,26 @@ class Retrieval:
             return await ChunkRepository(workspace, self.space).available(session)
 
     async def embed_query(self, query: str) -> list[float]:
-        return await self.embedder.query(query)
+        with stage("embedding.query", provider=self.space.provider, model=self.space.model):
+            return await self.embedder.query(query)
 
     async def search(self, workspace: UUID, vector: list[float]) -> list[Evidence]:
-        async with self.sessions() as session:
-            return await ChunkRepository(workspace, self.space).nearest(
-                session, vector, self.threshold, self.limit
-            )
+        with stage("retrieval.search", limit=self.limit, threshold=self.threshold) as stats:
+            async with self.sessions() as session:
+                hits = await ChunkRepository(workspace, self.space).nearest(
+                    session, vector, self.threshold, self.limit
+                )
+            stats["matches"] = len(hits)
+            for rank, hit in enumerate(hits, 1):
+                event(
+                    "retrieval.match",
+                    level=logging.DEBUG,
+                    rank=rank,
+                    document_id=hit.document_id,
+                    page=hit.page_start,
+                    score=round(hit.score, 5),
+                )
+            return hits
 
     async def reset(self, session: AsyncSession, workspace: UUID, document_id: UUID) -> None:
         await ChunkRepository(workspace, self.space).reset(session, document_id)
@@ -55,34 +70,75 @@ class Retrieval:
         extractor = Extractor(self.size, self.overlap)
         passages = extractor.passages(file)
         count = 0
+        batch_number = 0
+        event("pdf.extraction.started", batch_size=self.batch_size)
         try:
-            while batch := await to_thread.run_sync(
-                lambda: list(islice(passages, self.batch_size))
-            ):
-                vectors = await self.embedder.documents([p.text for p in batch], filename)
-                async with self.sessions.begin() as session:
-                    if not await repository.lock_processing(session, document_id):
-                        return 0  # Deletion won while this batch was in flight.
-                    for passage, vector in zip(batch, vectors, strict=True):
-                        session.add(
-                            Chunk(
-                                document_id=document_id,
-                                chunk_index=count,
-                                text=passage.text,
-                                page_start=passage.page,
-                                page_end=passage.page,
-                                embedding=vector,
-                                embedding_provider=self.space.provider,
-                                embedding_model=self.space.model,
-                                dimension=self.space.size,
-                            )
+            while True:
+                with stage("pdf.extract", level=logging.DEBUG, chunks_stored=count) as stats:
+                    try:
+                        batch = await to_thread.run_sync(
+                            lambda: list(islice(passages, self.batch_size))
                         )
-                        count += 1
+                    finally:
+                        stats.update(pages=extractor.page_count, page=extractor.current_page)
+                    if not batch and not count:
+                        raise AppError(
+                            "OCR_REQUIRED",
+                            "No text could be extracted. A searchable PDF is required.",
+                        )
+                if not batch:
+                    break
+                batch_number += 1
+                with stage(
+                    "embedding.batch",
+                    provider=self.space.provider,
+                    model=self.space.model,
+                    batch=batch_number,
+                    chunks=len(batch),
+                    page_start=batch[0].page,
+                    page_end=batch[-1].page,
+                    chunks_stored=count,
+                ):
+                    vectors = await self.embedder.documents([p.text for p in batch], filename)
+                with stage("chunks.write", batch=batch_number) as stats:
+                    if not await self._write_batch(repository, document_id, batch, vectors, count):
+                        stats["skipped"] = True
+                        return 0  # Deletion won while this batch was in flight.
+                    count += len(batch)
+                    stats["chunks_stored"] = count
         finally:
             await to_thread.run_sync(passages.close)
-
-        if not count:
-            raise AppError(
-                "OCR_REQUIRED", "No text could be extracted. A searchable PDF is required."
-            )
+        event(
+            "pdf.extraction.completed",
+            pages=extractor.page_count,
+            chunks=count,
+            batches=batch_number,
+        )
         return extractor.page_count
+
+    async def _write_batch(
+        self,
+        repository: ChunkRepository,
+        document_id: UUID,
+        batch: list[Passage],
+        vectors: list[list[float]],
+        offset: int,
+    ) -> bool:
+        async with self.sessions.begin() as session:
+            if not await repository.lock_processing(session, document_id):
+                return False
+            for index, (passage, vector) in enumerate(zip(batch, vectors, strict=True), offset):
+                session.add(
+                    Chunk(
+                        document_id=document_id,
+                        chunk_index=index,
+                        text=passage.text,
+                        page_start=passage.page,
+                        page_end=passage.page,
+                        embedding=vector,
+                        embedding_provider=self.space.provider,
+                        embedding_model=self.space.model,
+                        dimension=self.space.size,
+                    )
+                )
+        return True

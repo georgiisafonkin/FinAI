@@ -1,3 +1,5 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { reconcileDeletion } from "../features/messages/messageCache";
 import { useRef, useState } from "react";
 import type { Chat } from "../api/types";
 import { ChatHeader } from "../features/chats/ChatHeader";
@@ -25,7 +27,10 @@ export function Workspace() {
   const [chat, setChat] = useState<Chat>();
   const [selection, setSelection] = useState<SourceSelection>();
 
-  const library = useDocuments(navigation.showDocuments);
+  const client = useQueryClient();
+  const library = useDocuments(navigation.showDocuments, (id, error) =>
+    reconcileDeletion(client, id, error),
+  );
   const { documents, indexing, deleteDocument, ready, feedback, sample, pickFile } = library;
   const { chats, create, deleteChat, createForQuestion } = useChats(chat, openChat);
   const { messages, ask } = useMessages({

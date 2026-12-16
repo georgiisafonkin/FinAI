@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { documentsApi } from "../../api/documents";
 import { DuplicateDocument } from "../../api/errors";
 import { queryKeys } from "../../api/queryKeys";
-import type { DocumentView, Message } from "../../api/types";
+import type { DocumentView } from "../../api/types";
 import receiptUrl from "../../assets/demo-receipt.pdf?url&no-inline";
 import { describeUploadError } from "./documentErrors";
 import { countDocuments, documentFeedback } from "./documentStatus";
@@ -26,7 +26,10 @@ async function indexDocument(action: DocumentAction) {
   }
 }
 
-export function useDocuments(showDocuments: () => void) {
+export function useDocuments(
+  showDocuments: () => void,
+  onDeleteSettled: (id: string, error: Error | null) => Promise<void>,
+) {
   const client = useQueryClient();
   const file = useRef<HTMLInputElement>(null);
   const documentsPanel = useRef<HTMLElement>(null);
@@ -82,24 +85,11 @@ export function useDocuments(showDocuments: () => void) {
       if (id === sampleId) setSampleId(undefined);
       if (id === duplicateId) setDuplicateId(undefined);
       documentsPanel.current?.focus();
-
-      // Keep cached citations accurate even before an inactive chat is reopened.
-      client.setQueriesData<Message[]>({ queryKey: queryKeys.messages.all }, (history) =>
-        history?.map((message) => {
-          if (!message.sources.some((source) => source.document_id === id)) return message;
-          return {
-            ...message,
-            sources: message.sources.map((source) =>
-              source.document_id === id ? { ...source, is_deleted: true } : source,
-            ),
-          };
-        }),
-      );
     },
-    onSettled: () =>
+    onSettled: (_, error, id) =>
       Promise.all([
         client.invalidateQueries({ queryKey: queryKeys.documents }),
-        client.invalidateQueries({ queryKey: queryKeys.messages.all }),
+        onDeleteSettled(id, error),
       ]),
   });
 

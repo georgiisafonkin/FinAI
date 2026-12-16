@@ -1,41 +1,32 @@
 ﻿import { useEffect, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowUp,
-  Settings,
-  ReceiptText,
-  Unplug,
-  Plus,
-} from "lucide-react";
-import { messagesApi } from "./api/messages";
-import { queryKeys } from "./api/queryKeys";
+import { useQueryClient } from "@tanstack/react-query";
+import { Settings, Unplug } from "lucide-react";
 import { Unavailable } from "./api/errors";
-import type { Chat, Message } from "./api/types";
+import type { Chat } from "./api/types";
 import { ChatHeader } from "./features/chats/ChatHeader";
 import { ChatList } from "./features/chats/ChatList";
 import { ChatSidebar } from "./features/chats/ChatSidebar";
 import { useChats } from "./features/chats/useChats";
 import { DocumentsMenu } from "./features/documents/DocumentsMenu";
 import { useDocuments } from "./features/documents/useDocuments";
-import { CopyAnswer } from "./features/messages/CopyAnswer";
-import { SourceCitations } from "./features/sources/SourceCitations";
+import { Composer, type ComposerHandle } from "./features/messages/Composer";
+import { MessageThread } from "./features/messages/MessageThread";
+import { useMessages } from "./features/messages/useMessages";
+import { WelcomeScreen } from "./features/messages/WelcomeScreen";
 import { SourcesPanel } from "./features/sources/SourcesPanel";
 import type { SourceSelection } from "./features/sources/sourceFormat";
 import { ThemeSetting } from "./Theme";
-
-const question = "What is the total amount on this receipt?";
 
 export default function App() {
   const client = useQueryClient();
   const documentsButton = useRef<HTMLButtonElement>(null);
   const drawerTrigger = useRef<HTMLButtonElement>(null);
   const closeWorkspace = useRef<HTMLButtonElement>(null);
-  const input = useRef<HTMLTextAreaElement>(null);
-  const thread = useRef<HTMLDivElement>(null);
+  const input = useRef<ComposerHandle>(null);
 
   const [naming, setNaming] = useState(false);
   const [chat, setChat] = useState<Chat>();
-  const [draft, setDraft] = useState("");
+
   const [drawer, setDrawer] = useState<"library" | "sources">();
   const [menu, setMenu] = useState<"settings" | "documents">();
   const menuRoot = useRef<HTMLDivElement>(null);
@@ -45,50 +36,22 @@ export default function App() {
   const library = useDocuments(() => setMenu("documents"));
   const { documents, indexing, deleteDocument, ready, feedback, sample, pickFile } = library;
   const { chats, create, deleteChat, createForQuestion } = useChats(chat, openChat);
-  const messages = useQuery({
-    queryKey: queryKeys.messages.byChat(chat?.id),
-    enabled: !!chat,
-    queryFn: ({ signal }) =>
-      messagesApi.list(chat!.id, signal),
+  const { messages, ask } = useMessages({
+    chat,
+    createChat: async (content) => {
+      const created = await createForQuestion(content);
+      setChat(created);
+      return created;
+    },
+    onAnswered: () => {
+      input.current?.clear();
+      setSelection(undefined);
+    },
   });
   const history = messages.data ?? [];
 
   const sidebar = drawer === "library";
   const showingSources = drawer === "sources";
-
-  const ask = useMutation({
-    mutationFn: async (content: string) => {
-      let target = chat;
-      if (!target) {
-        target = await createForQuestion(content);
-        setChat(target);
-      }
-      const answer = await messagesApi.send(target.id, content);
-      return { target, answer };
-    },
-    onSuccess: async ({ target, answer }, content) => {
-      const queryKey = queryKeys.messages.byChat(target.id);
-      await client.cancelQueries({ queryKey });
-      // Only the assistant message is returned. Reconcile the question ID with saved history.
-      client.setQueryData<Message[]>(queryKey, (previous = []) => [
-        ...previous,
-        { role: "user", content, id: "question-" + answer.id, sources: [] },
-        answer,
-      ]);
-      setDraft("");
-      setSelection(undefined);
-      void client.invalidateQueries({ queryKey });
-    },
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.chats });
-    },
-  });
-
-  useEffect(() => {
-    if (thread.current)
-      thread.current.scrollTop =
-        history.length || ask.isPending ? thread.current.scrollHeight : 0;
-  }, [chat?.id, history.length, ask.isPending]);
 
   useEffect(() => {
     if (sidebar) closeWorkspace.current?.focus();
@@ -177,7 +140,7 @@ export default function App() {
     setDrawer(undefined);
     setMenu(undefined);
     setSelection(undefined);
-    setDraft("");
+    input.current?.clear();
     ask.reset();
 
     requestAnimationFrame(() => input.current?.focus());
@@ -205,7 +168,6 @@ export default function App() {
     ready > 0 &&
     !unavailable &&
     !naming &&
-    !!draft.trim() &&
     !busy &&
     !(chat && (messages.isLoading || !messages.data));
 
@@ -291,149 +253,54 @@ export default function App() {
             </button>
           </div>
         )}
-        <div className="thread" ref={thread} aria-live="polite">
-          {messages.isLoading && !busy && <p>Loading messages…</p>}
-          {!unavailable && messages.error && (
-            <p role="alert">
-              {messages.error.message}{" "}
-              <button onClick={() => messages.refetch()}>Retry</button>
-            </p>
-          )}
-          {!history.length &&
-            !busy &&
-            !messages.isLoading &&
-            !messages.error && (
-              <div className="welcome">
-                <img src="/finai.svg" alt="" />
-                <h2>Analyze your financial documents</h2>
-                <p>
-                  Ask questions about receipts, invoices, statements, and
-                  reports.
-                </p>
-                <div className="actions">
-                  <button
-                    className="primary"
-                    disabled={uploadDisabled}
-                    onClick={pickFile}
-                  >
-                    <Plus />
-                    Upload PDF
-                  </button>
-                  {!sample && (
-                    <button
-                      className="secondary"
-                      disabled={uploadDisabled}
-                      onClick={library.uploadSample}
-                    >
-                      <ReceiptText size={19} />
-                      Try a sample document
-                    </button>
-                  )}
-                </div>
-                {sample?.status === "ready" && (
-                  <button
-                    className="suggestion"
-                    disabled={unavailable || naming}
-                    onClick={() => {
-                      setDraft(question);
-                      ask.mutate(question);
-                    }}
-                  >
-                    {question}
-                    <ArrowUp size={18} />
-                  </button>
-                )}
-              </div>
-            )}
-          {history.map((message) =>
-            message.role === "user" ? (
-              <div className="question" key={message.id}>
-                {message.content}
-              </div>
-            ) : (
-              <article key={message.id}>
-                <img src="/finai.svg" alt="FinAI" />
-                <div className="reply">
-                  {message.content}
-                  <div className="citations">
-                    <SourceCitations
-                      message={message}
-                      selection={selection}
-                      onSelect={(next, trigger) => {
-                        setSelection(next);
-                        if (window.matchMedia("(max-width: 1049px)").matches)
-                          openDrawer("sources", trigger);
-                      }}
-                    />
-                    <CopyAnswer content={message.content} />
-                  </div>
-                </div>
-              </article>
-            ),
-          )}
-          {ask.isPending && (
-            <>
-              <div className="question">{ask.variables}</div>
-              <p role="status">Searching documents…</p>
-            </>
-          )}
-        </div>
+        <MessageThread
+          history={history}
+          chatId={chat?.id}
+          busy={busy}
+          unavailable={unavailable}
+          loading={messages.isLoading}
+          error={messages.error}
+          retry={() => messages.refetch()}
+          pendingQuestion={ask.isPending ? ask.variables : undefined}
+          selection={selection}
+          onSelect={(next, trigger) => {
+            setSelection(next);
+            if (window.matchMedia("(max-width: 1049px)").matches)
+              openDrawer("sources", trigger);
+          }}
+        >
+          <WelcomeScreen
+            uploadDisabled={uploadDisabled}
+            pickFile={pickFile}
+            sample={sample}
+            uploadSample={library.uploadSample}
+            canSend={canSend}
+            onSend={(content) => input.current?.submit(content)}
+          />
+        </MessageThread>
         {!unavailable && ask.error && (
           <p className="sendError" role="alert">
             {ask.error.message}
           </p>
         )}
-        <form
-          className="composer"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (canSend) ask.mutate(draft);
-          }}
+        <Composer
+          ref={input}
+          busy={busy}
+          naming={naming}
+          feedback={feedback}
+          canSend={canSend}
+          onSend={ask.mutate}
         >
-          <textarea
-            ref={input}
-            aria-label="Question"
-            aria-describedby="pdfFeedback"
-            placeholder="Ask about your financial documents…"
-            maxLength={4000}
-            rows={2}
-            value={busy ? "" : draft}
-            disabled={busy || naming}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (
-                e.key === "Enter" &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing
-              ) {
-                e.preventDefault();
-                e.currentTarget.form?.requestSubmit();
-              }
-            }}
+          <DocumentsMenu
+            model={library}
+            unavailable={unavailable}
+            open={menu === "documents"}
+            menuRoot={menuRoot}
+            documentsButton={documentsButton}
+            toggle={() => setMenu(menu === "documents" ? undefined : "documents")}
+            dismissDocuments={dismissDocuments}
           />
-          <div className="toolbar">
-            <DocumentsMenu
-              model={library}
-              unavailable={unavailable}
-              open={menu === "documents"}
-              menuRoot={menuRoot}
-              documentsButton={documentsButton}
-              toggle={() => setMenu(menu === "documents" ? undefined : "documents")}
-              dismissDocuments={dismissDocuments}
-            />
-            <button
-              className="primary send"
-              type="submit"
-              aria-label="Send question"
-              disabled={!canSend}
-            >
-              <ArrowUp />
-            </button>
-          </div>
-          <p role="status" aria-atomic="true" id="pdfFeedback">
-            {feedback}
-          </p>
-        </form>
+        </Composer>
       </main>
       <SourcesPanel
         history={history}

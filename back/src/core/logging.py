@@ -8,6 +8,7 @@ def configure_logging(level: str) -> None:
     for name in (
         "httpx",
         "httpcore",
+        "gigachat",
         "google",
         "langchain",
         "langchain_core",

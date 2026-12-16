@@ -23,6 +23,8 @@ import {
   remove,
   upload,
   uploadSample,
+  DuplicateDocument,
+  RequestError,
   Unavailable,
   type Chat,
   type DocumentView,
@@ -42,6 +44,35 @@ const progress = {
   deleting: "Deleting…",
   failed: "Indexing failed",
 };
+
+function failureAdvice(code: string | null) {
+  switch (code) {
+    case "OCR_REQUIRED":
+      return "Upload a copy with selectable text.";
+    case "PDF_EXTRACTION_FAILED":
+      return "Upload an unlocked, readable copy.";
+    case "PROVIDER_ERROR":
+      return "The indexing service failed. Try again later.";
+    default:
+      return "Retry indexing to make it searchable.";
+  }
+}
+
+function ErrorDetails({
+  code,
+  message,
+}: {
+  code: string | null;
+  message?: string | null;
+}) {
+  if (!code && !message) return null;
+  return (
+    <details>
+      <summary>Show details</summary>
+      {message} {code && <code>{code}</code>}
+    </details>
+  );
+}
 
 function PdfIcon() {
   return (
@@ -179,6 +210,8 @@ function ChatTitleForm({
 export default function App() {
   const client = useQueryClient();
   const documentsPanel = useRef<HTMLElement>(null);
+  const duplicateRow = useRef<HTMLDivElement>(null);
+  const [duplicateId, setDuplicateId] = useState<string>();
   const file = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const thread = useRef<HTMLDivElement>(null);
@@ -217,6 +250,7 @@ export default function App() {
   };
   for (const doc of docs) counts[doc.status]++;
   const { ready, pending, processing, failed } = counts;
+  const duplicate = docs.find((doc) => doc.id === duplicateId);
   const chats = useQuery({
     queryKey: ["chats"],
     queryFn: ({ signal }) => list<Chat>("chats", signal),
@@ -247,11 +281,18 @@ export default function App() {
       return upload(item);
     },
     onMutate: () => {
+      setDuplicateId(undefined);
       setMenu("documents");
     },
+    onError: (error, item) => {
+      if (error instanceof DuplicateDocument) {
+        if (item === sampleUpload) setSampleId(error.id);
+        setDuplicateId(error.id);
+        setMenu("documents");
+      }
+    },
     onSuccess: async (result, item) => {
-      if (item === sampleUpload) setSampleId(typeof result === "string" ? result : result.id);
-      if (typeof result === "string") return;
+      if (item === sampleUpload) setSampleId(result.id);
       await client.cancelQueries({ queryKey: ["documents"] });
       client.setQueryData<DocumentView[]>(["documents"], (docs = []) => [
         result,
@@ -289,6 +330,7 @@ export default function App() {
     mutationFn: (id: string) => remove("documents/" + id),
     onSuccess: (_, id) => {
       if (id === sampleId) setSampleId(undefined);
+      if (id === duplicateId) setDuplicateId(undefined);
     },
     onSettled: () =>
       Promise.all([
@@ -344,6 +386,14 @@ export default function App() {
       selectedCard.current?.scrollIntoView({ block: "nearest" });
     } else if (showingSources) closeSources.current?.focus();
   }, [selection, showingSources]);
+
+  useEffect(() => {
+    if (menu !== "documents") {
+      setDuplicateId(undefined);
+      return;
+    }
+    duplicateRow.current?.scrollIntoView({ block: "nearest" });
+  }, [menu, duplicate?.id]);
 
   function dismissDrawer() {
     setDrawer(undefined);
@@ -441,6 +491,8 @@ export default function App() {
         : !ready && failed && !transfer
           ? summary + ". Check Documents."
           : summary;
+  const uploadError =
+    indexing.error instanceof DuplicateDocument ? null : indexing.error;
   const uploadDisabled =
     unavailable || indexing.isPending || deleteDocument.isPending;
   const canSend =
@@ -794,7 +846,24 @@ export default function App() {
                   </div>
                   <div className="scroll">
                     {unavailable && <p>Cannot connect to FinAI.</p>}
-                    {!unavailable && indexing.error && <p role="alert">{indexing.error.message}</p>}
+                    {!unavailable && uploadError && (
+                      <div role="alert">
+                        {uploadError instanceof RequestError &&
+                        uploadError.code === "UNSUPPORTED_FILE"
+                          ? "Choose a valid PDF and try again."
+                          : uploadError.message}
+                        {uploadError instanceof RequestError && (
+                          <ErrorDetails code={uploadError.code} />
+                        )}
+                      </div>
+                    )}
+                    {duplicateId && !duplicate && (
+                      <p role="status">
+                        {documents.isFetching
+                          ? "Finding existing PDF…"
+                          : "PDF already uploaded. Refresh Documents to check its status."}
+                      </p>
+                    )}
                     {deleteDocument.error && (
                       <p role="alert">{deleteDocument.error.message}</p>
                     )}
@@ -811,31 +880,45 @@ export default function App() {
                         </p>
                       )}
                     {documents.data?.map((doc) => (
-                      <div className="document" key={doc.id}>
+                      <div
+                        className={
+                          doc.id === duplicateId
+                            ? "document duplicate"
+                            : "document"
+                        }
+                        key={doc.id}
+                        ref={doc.id === duplicateId ? duplicateRow : null}
+                      >
                         <PdfIcon />
                         <div>
-                          <div className="truncate" title={doc.filename}>
-                            {doc.filename}
-                          </div>
-                          {doc.status === "failed" ? (
-                            <div role="alert">
-                              {doc.failure_code === "OCR_REQUIRED" ? (
-                                "Upload a PDF with selectable text."
-                              ) : (
-                                <>
-                                  {doc.failure_message || "Indexing failed."}{" "}
-                                  <button
-                                    type="button"
-                                    disabled={uploadDisabled}
-                                    onClick={() => indexing.mutate(doc.id)}
-                                  >
-                                    Retry
-                                  </button>
-                                </>
-                              )}
+                          {doc.id === duplicateId && (
+                            <strong role="status">Already uploaded</strong>
+                          )}
+                          <div title={doc.filename}>{doc.filename}</div>
+                          <small className={doc.status}>
+                            {doc.status !== "deleting" &&
+                              doc.status !== "failed" &&
+                              doc.id !== duplicateId &&
+                              "Uploaded · "}
+                            {progress[doc.status]}
+                          </small>
+                          {doc.status === "failed" && (
+                            <div className="failure">
+                              <p>
+                                PDF saved. {failureAdvice(doc.failure_code)}
+                              </p>
+                              <ErrorDetails
+                                code={doc.failure_code}
+                                message={doc.failure_message}
+                              />
+                              <button
+                                type="button"
+                                disabled={uploadDisabled}
+                                onClick={() => indexing.mutate(doc.id)}
+                              >
+                                Retry indexing
+                              </button>
                             </div>
-                          ) : (
-                            <small>{progress[doc.status]}</small>
                           )}
                         </div>
                         <button

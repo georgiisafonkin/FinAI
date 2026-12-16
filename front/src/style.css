@@ -201,6 +201,38 @@ header button:last-child,
   width: 100%;
   justify-content: flex-start;
 }
+.document {
+  align-items: flex-start;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  border-radius: 9px;
+}
+.document + .document {
+  border-top: 1px solid var(--line);
+}
+.document.duplicate {
+  background: var(--mint);
+  box-shadow: inset 3px 0 var(--green);
+}
+.document strong,
+.failure button {
+  color: var(--green);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.failure button {
+  margin-top: 4px;
+  text-decoration: underline;
+}
+.documents details {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+.documents summary {
+  cursor: pointer;
+}
 .document > div {
   min-width: 0;
 }
@@ -220,8 +252,11 @@ p,
 small {
   font-size: 0.76rem;
 }
-.document small {
+.document small.ready {
   color: var(--green);
+}
+.document small.failed {
+  color: var(--error);
 }
 .recent {
   flex: 1;

@@ -12,7 +12,7 @@ Open [localhost:3000](http://localhost:3000). Vite proxies `/api` to the local b
 ## Try the receipt
 
 1. Choose **Try a sample document** to upload [demo-receipt.pdf](demo-receipt.pdf) through the same API as **Upload PDF**. If the receipt already exists, FinAI reuses the document ID returned by the server. Use synthetic data in this shared workspace. The server sends document text and questions to external providers.
-2. An accepted upload is stored immediately. The composer shows upload and indexing progress. You can draft a question at any time and send it once at least one PDF is ready. Other PDFs can continue indexing. If indexing fails, review the error and choose **Retry indexing** after resolving the cause. The list refreshes every 2.5 seconds during indexing. Use the refresh icon next to **Documents** for a manual update.
+2. An accepted upload is stored immediately. The composer shows upload and indexing progress. You can draft a question at any time and send it once at least one PDF is ready. Other PDFs can continue indexing. If indexing fails, open **Documents**, review the affected row or expand **Show details** and choose **Retry indexing** after resolving the cause. The list refreshes every 2.5 seconds during indexing. Use the refresh icon next to **Documents** for a manual update.
 3. Select **What is the total amount on this receipt?** to submit the question. For a custom question, press Enter to send or Shift+Enter for a new line.
 4. **Sources** shows the latest answer’s citations by filename and page. Click a citation to focus its entry. On narrow screens, open the drawer with **Sources** and close it with Escape or the close button.
 5. Choose **New chat** to edit the selected default title in the header. Press Enter or **Save** to create the chat with a nonblank title of up to 200 characters, even with no ready PDFs. Escape or **Cancel** discards the draft. The API only accepts titles at creation. Sending a question without selecting a chat still creates one using the first 80 characters of the question. Reopen conversations under **Recent chats**.
@@ -26,6 +26,6 @@ The sample requires a running backend. If FinAI cannot connect, restore the serv
 
 ## API limits
 
-- Open the paperclip menu beside the question input to view files or upload one searchable PDF at a time. The server defaults to 20 MiB and rejects duplicates. Image-only scans require OCR, which the backend does not provide.
+- Open the paperclip menu beside the question input to view files or upload one searchable PDF at a time. The server defaults to 20 MiB and rejects duplicate uploads. FinAI highlights the existing file even if you upload it under another name. Image-only scans require OCR, which the backend does not provide.
 - All ready documents are searchable across chats. The API has no per-question document selector.
 - Answers are plain text. Citations include filenames, page numbers and deletion status. The API exposes neither excerpts nor PDF downloads. Answers can have no citations when evidence is insufficient.

@@ -22,8 +22,16 @@ export interface Message {
   sources: Source[];
 }
 
+export class RequestError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+  ) {
+    super(message);
+  }
+}
 export class Unavailable extends Error {}
-class DuplicateDocument extends Error {
+export class DuplicateDocument extends Error {
   constructor(
     message: string,
     readonly id: string,
@@ -46,6 +54,7 @@ async function send(path: string, init?: RequestInit) {
   const { code, message, details } = body.error;
   if (code === "DOCUMENT_ALREADY_EXISTS" && details?.document_id)
     throw new DuplicateDocument(message, details.document_id);
+  if (path.startsWith("documents")) throw new RequestError(message, code);
   throw new Error(`${message} (${code})`);
 }
 
@@ -72,18 +81,13 @@ export function upload(file: File) {
   return request<DocumentView>("documents", { method: "POST", body });
 }
 
-export async function uploadSample(url: string): Promise<string> {
+export async function uploadSample(url: string): Promise<DocumentView> {
   const response = await fetch(url);
   if (!response.ok) throw new Error("Could not load the sample PDF.");
   const file = new File([await response.blob()], "demo-receipt.pdf", {
     type: "application/pdf",
   });
-  try {
-    return (await upload(file)).id;
-  } catch (error) {
-    if (error instanceof DuplicateDocument) return error.id;
-    throw error;
-  }
+  return upload(file);
 }
 
 export function post<T>(

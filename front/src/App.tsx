@@ -14,11 +14,13 @@ import {
   Paperclip,
   Plus,
   RefreshCw,
+  Trash2,
   X,
 } from "lucide-react";
 import {
   list,
   post,
+  remove,
   upload,
   uploadSample,
   Unavailable,
@@ -82,44 +84,23 @@ function CopyAnswer({ content }: { content: string }) {
   );
 }
 
-function groupSources(sources: Source[]) {
-  const groups = new Map<
-    string,
-    { pages: Set<number>; deleted: number; count: number }
-  >();
-  for (const source of sources) {
-    const group = groups.get(source.filename) ?? {
-      pages: new Set<number>(),
-      deleted: 0,
-      count: 0,
-    };
-    for (const page of source.pages) group.pages.add(page);
-    if (source.is_deleted) group.deleted++;
-    group.count++;
-    groups.set(source.filename, group);
-  }
-  return Array.from(groups, ([filename, group]) => ({
-    filename,
-    pages: [...group.pages].sort((a, b) => a - b),
-    status: !group.deleted
-      ? ""
-      : group.deleted === group.count
-        ? " (deleted)"
-        : " (some files deleted)",
-  }));
+function citation(source: Source, sources: Source[]) {
+  const duplicate = sources.some(
+    (other) =>
+      other.filename === source.filename &&
+      other.document_id !== source.document_id,
+  );
+  return (
+    source.filename +
+    (duplicate ? " · " + source.document_id : "") +
+    (source.is_deleted ? " (deleted)" : "")
+  );
 }
 
-function pages(source: { pages: number[] }) {
-  return source.pages.length
-    ? (source.pages.length === 1 ? "Page " : "Pages ") + source.pages.join(", ")
-    : "Page unavailable";
-}
-
-function groupHistory(messages: Message[]) {
-  return messages.map((message) => ({
-    ...message,
-    sources: groupSources(message.sources),
-  }));
+function pages(source: Source) {
+  return (
+    (source.pages.length === 1 ? "Page " : "Pages ") + source.pages.join(", ")
+  );
 }
 
 export default function App() {
@@ -138,7 +119,7 @@ export default function App() {
   const [sampleId, setSampleId] = useState<string>();
   const [selection, setSelection] = useState<{
     message: string;
-    filename: string;
+    documentId: string;
   }>();
 
   const documents = useQuery({
@@ -162,14 +143,13 @@ export default function App() {
     enabled: !!chat,
     queryFn: ({ signal }) =>
       list<Message>("chats/" + chat!.id + "/messages", signal),
-    select: groupHistory,
   });
   const history = messages.data ?? [];
   const current =
     history.find((m) => m.id === selection?.message) ??
     history.filter((m) => m.role === "assistant").at(-1);
   const active =
-    current?.id === selection?.message ? selection?.filename : undefined;
+    current?.id === selection?.message ? selection?.documentId : undefined;
   const sidebar = drawer === "library";
   const showingSources = drawer === "sources";
 
@@ -189,15 +169,51 @@ export default function App() {
     onSettled: () => client.invalidateQueries({ queryKey: ["documents"] }),
   });
 
+  async function createChat(title: string) {
+    const created = await post<Chat>("chats", { title });
+    client.setQueryData(["messages", created.id], []);
+    return created;
+  }
+  const create = useMutation({
+    networkMode: "always",
+    mutationFn: createChat,
+    onSuccess: (created) => {
+      openChat(created);
+      void client.invalidateQueries({ queryKey: ["chats"] });
+    },
+  });
+  const deleteChat = useMutation({
+    mutationFn: (id: string) => remove("chats/" + id),
+    onSuccess: (_, id) => {
+      if (id === chat?.id) openChat();
+      client.removeQueries({ queryKey: ["messages", id] });
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: ["chats"] }),
+  });
+  const deleteDocument = useMutation({
+    mutationFn: (id: string) => remove("documents/" + id),
+    onSuccess: (_, id) => {
+      if (id === sampleId) setSampleId(undefined);
+    },
+    onSettled: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ["documents"] }),
+        client.invalidateQueries({
+          queryKey: ["messages"],
+          refetchType: "all",
+        }),
+      ]),
+  });
+
   const ask = useMutation({
     mutationFn: async (content: string) => {
       let target = chat;
       if (!target) {
-        target = await post<Chat>("chats", {
-          title: Array.from(content.trim()).slice(0, 80).join(""),
-        });
-        client.setQueryData(["messages", target.id], []);
+        target = await createChat(
+          Array.from(content.trim()).slice(0, 80).join(""),
+        );
         setChat(target);
+        void client.invalidateQueries({ queryKey: ["chats"] });
       }
       const answer = await post<Message>("chats/" + target.id + "/messages", {
         content,
@@ -286,23 +302,31 @@ export default function App() {
 
     requestAnimationFrame(() => input.current?.focus());
   }
-  const busy = ask.isPending;
-  const unavailable = [documents, chats, messages, indexing, ask].some(
-    (result) => result.error instanceof Unavailable || result.isPaused,
-  );
+  const busy = ask.isPending || create.isPending || deleteChat.isPending;
+  const unavailable = [
+    documents,
+    chats,
+    messages,
+    indexing,
+    ask,
+    deleteChat,
+    deleteDocument,
+  ].some((result) => result.error instanceof Unavailable || result.isPaused);
   const retrying =
     documents.isFetching || chats.isFetching || messages.isFetching;
   function reconnect() {
-    if (indexing.error instanceof Unavailable) indexing.reset();
-    if (ask.error instanceof Unavailable) ask.reset();
+    for (const mutation of [indexing, ask, deleteChat, deleteDocument]) {
+      if (mutation.error instanceof Unavailable) mutation.reset();
+    }
     void client.refetchQueries({ type: "active" });
   }
   const uploadingSample = indexing.variables === sampleUpload;
-  const uploadDisabled = unavailable || indexing.isPending;
+  const uploadDisabled =
+    unavailable || indexing.isPending || deleteDocument.isPending;
   const canSend =
+    ready > 0 &&
     !unavailable &&
     !!draft.trim() &&
-    ready > 0 &&
     !busy &&
     !(chat && (messages.isLoading || !messages.data));
   const pickFile = () => file.current?.click();
@@ -346,12 +370,18 @@ export default function App() {
             <X />
           </button>
         </div>
-        <button className="new" disabled={busy} onClick={() => openChat()}>
+        <button
+          className="new"
+          disabled={busy || unavailable}
+          onClick={() => create.mutate("New chat")}
+        >
           <Plus />
           New chat
         </button>
         <section className="recent">
           <h2>Recent chats</h2>
+          {create.error && <p role="alert">{create.error.message}</p>}
+          {deleteChat.error && <p role="alert">{deleteChat.error.message}</p>}
           <div className="scroll">
             {chats.isLoading && <p>Loading chats…</p>}
             {!unavailable && chats.error && (
@@ -362,16 +392,32 @@ export default function App() {
             )}
             {!unavailable && chats.data?.length === 0 && <p>No chats yet.</p>}
             {chats.data?.map((item) => (
-              <button
-                key={item.id}
-                disabled={busy}
-                aria-current={item.id === chat?.id}
-                title={item.title}
-                onClick={() => openChat(item)}
-              >
-                <MessageSquare />
-                <span className="truncate">{item.title}</span>
-              </button>
+              <div key={item.id} className="chatRow">
+                <button
+                  disabled={busy}
+                  aria-current={item.id === chat?.id}
+                  title={item.title}
+                  onClick={() => openChat(item)}
+                >
+                  <MessageSquare />
+                  <span className="truncate">{item.title}</span>
+                </button>
+                <button
+                  className="delete"
+                  aria-label={"Delete chat " + item.title}
+                  disabled={busy || unavailable}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        `Delete chat “${item.title}” and all its messages?`,
+                      )
+                    )
+                      deleteChat.mutate(item.id);
+                  }}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
             ))}
           </div>
         </section>
@@ -514,15 +560,15 @@ export default function App() {
                     {message.sources.map((source) => {
                       const selected =
                         current?.id === message.id &&
-                        source.filename === active;
+                        source.document_id === active;
                       return (
                         <button
-                          key={source.filename}
+                          key={source.document_id}
                           aria-pressed={selected}
                           onClick={() => {
                             setSelection({
                               message: message.id,
-                              filename: source.filename,
+                              documentId: source.document_id,
                             });
                             if (
                               window.matchMedia("(max-width: 1049px)").matches
@@ -531,8 +577,8 @@ export default function App() {
                           }}
                         >
                           {selected && <Check />}
-                          {source.filename} · {pages(source)}
-                          {source.status}
+                          {citation(source, message.sources)}
+                          {source.pages.length > 0 && " · " + pages(source)}
                         </button>
                       );
                     })}
@@ -543,7 +589,7 @@ export default function App() {
               </article>
             ),
           )}
-          {busy && (
+          {ask.isPending && (
             <>
               <div className="question">{ask.variables}</div>
               <p role="status">Searching documents…</p>
@@ -643,6 +689,9 @@ export default function App() {
                     {!unavailable && !uploadingSample && indexing.error && (
                       <p role="alert">{indexing.error.message}</p>
                     )}
+                    {deleteDocument.error && (
+                      <p role="alert">{deleteDocument.error.message}</p>
+                    )}
                     {documents.isLoading && <p>Loading documents…</p>}
                     {!unavailable && documents.error && (
                       <p role="alert">{documents.error.message}</p>
@@ -683,6 +732,22 @@ export default function App() {
                             <small>{progress[doc.status]}</small>
                           )}
                         </div>
+                        <button
+                          type="button"
+                          className="delete"
+                          aria-label={"Delete document " + doc.filename}
+                          disabled={uploadDisabled || doc.status === "deleting"}
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                `Delete “${doc.filename}” from the workspace? Earlier citations will be marked as deleted.`,
+                              )
+                            )
+                              deleteDocument.mutate(doc.id);
+                          }}
+                        >
+                          <Trash2 size={16} />
+                        </button>
                       </div>
                     ))}
                   </div>
@@ -724,20 +789,22 @@ export default function App() {
           )}
           {current?.sources.map((source) => (
             <button
-              key={source.filename}
-              ref={source.filename === active ? selectedCard : null}
+              key={source.document_id}
+              ref={source.document_id === active ? selectedCard : null}
               className="card"
-              aria-pressed={source.filename === active}
+              aria-pressed={source.document_id === active}
               onClick={() =>
-                setSelection({ message: current.id, filename: source.filename })
+                setSelection({
+                  message: current.id,
+                  documentId: source.document_id,
+                })
               }
             >
               <span>
                 <PdfIcon />
-                {source.filename}
-                {source.status}
+                {citation(source, current.sources)}
               </span>
-              <strong>{pages(source)}</strong>
+              {source.pages.length > 0 && <strong>{pages(source)}</strong>}
             </button>
           ))}
         </div>

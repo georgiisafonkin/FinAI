@@ -195,7 +195,7 @@ header button:last-child,
   overscroll-behavior: contain;
 }
 .document,
-.recent .scroll > button {
+.chatRow > button:first-child {
   gap: 13px;
   padding: 9px 6px;
   width: 100%;
@@ -232,10 +232,26 @@ small {
 .recent h2 {
   margin-bottom: 16px;
 }
-.recent .scroll > button {
+.chatRow > button:first-child {
   padding: 13px 10px;
 }
-.recent svg {
+.chatRow {
+  display: flex;
+  align-items: center;
+}
+.chatRow > button:first-child {
+  min-width: 0;
+}
+.delete {
+  flex: none;
+  color: var(--muted);
+  margin-left: auto;
+  padding: 8px;
+}
+.delete:hover:enabled {
+  color: var(--error);
+}
+.chatRow > button:first-child svg {
   width: 21px;
 }
 button[aria-current="true"],

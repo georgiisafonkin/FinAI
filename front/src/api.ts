@@ -32,19 +32,26 @@ class DuplicateDocument extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function send(path: string, init?: RequestInit) {
   const response = await fetch("/api/v1/" + path, init).catch(() => {
     throw new Unavailable();
   });
+  if (response.ok) return response;
   const body = await response.json().catch(() => null);
-  if (!body || (!response.ok && !body.error?.message)) throw new Unavailable();
-  if (!response.ok) {
-    const { code, message, details } = body.error;
-    if (code === "DOCUMENT_ALREADY_EXISTS" && details?.document_id)
-      throw new DuplicateDocument(message, details.document_id);
-    throw new Error(message);
+  if (!body?.error?.message) {
+    if (init?.method === "GET" || !init?.method) throw new Unavailable();
+    throw new Error(`Request failed (HTTP ${response.status}).`);
   }
-  return body;
+
+  const { code, message, details } = body.error;
+  if (code === "DOCUMENT_ALREADY_EXISTS" && details?.document_id)
+    throw new DuplicateDocument(message, details.document_id);
+  throw new Error(`${message} (${code})`);
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await send(path, init);
+  return response.json();
 }
 
 export async function list<T>(path: string, signal: AbortSignal): Promise<T[]> {
@@ -88,4 +95,8 @@ export function post<T>(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
   });
+}
+
+export async function remove(path: string) {
+  await send(path, { method: "DELETE" });
 }

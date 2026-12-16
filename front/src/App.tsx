@@ -137,7 +137,9 @@ export default function App() {
   const showingSources = drawer === "sources";
 
   const indexing = useMutation({
-    mutationFn: async (item: File) => {
+    mutationFn: async (item: File | string) => {
+      if (typeof item === "string")
+        return (await post<DocumentView>("documents/" + item + "/retry")).id;
       if (!/\.pdf$/i.test(item.name))
         throw new Error("Choose a searchable PDF file.");
       return (await upload(item)).id;
@@ -485,7 +487,9 @@ export default function App() {
                     {unavailable && <p>Cannot connect to FinAI.</p>}
                     {indexing.isPending && (
                       <p role="status">
-                        Uploading…
+                        {typeof indexing.variables === "string"
+                          ? "Retrying…"
+                          : "Uploading…"}
                       </p>
                     )}
                     {!unavailable && indexing.error && (
@@ -517,6 +521,13 @@ export default function App() {
                               ) : (
                                 <>
                                   {doc.failure_message || "Indexing failed."}{" "}
+                                  <button
+                                    type="button"
+                                    disabled={uploadDisabled}
+                                    onClick={() => indexing.mutate(doc.id)}
+                                  >
+                                    Retry
+                                  </button>
                                 </>
                               )}
                             </div>

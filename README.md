@@ -2,12 +2,14 @@
 
 FinAI answers English and Russian questions about financial test PDFs. Upload a searchable PDF, wait for indexing, then ask a question in a named chat. Each answer includes the cited filenames and original page numbers. When the available evidence is insufficient, the assistant says so and returns an empty source list.
 
-All chats share one document collection and keep independent histories. This local MVP has no authentication. Anyone with access can read conversations and delete documents. Use synthetic data only. Indexing sends extracted text to Google, and answering can send questions, recent context and evidence.
+All chats share one document collection and keep independent histories. This local MVP has no authentication. Anyone with access can read conversations and delete documents. Use synthetic data only. By default, GigaChat embeds extracted text and search queries, resolves follow-ups and answers questions using selected passages.
 
 ## Start here
 
-1. Install Docker with Compose v2 and obtain Google API access for both configured models.
-2. Run `cd back` and `cp .env.example .env`. Fill in the five blank credentials as described in the [backend guide](back/README.md#configuration).
+If you already have a Gemini index, follow the [reindexing instructions](back/README.md#index-compatibility) before restarting the backend.
+
+1. Install Docker with Compose v2. Obtain a GigaChat authorization key with access to generation and embeddings.
+2. Run `cd back` and copy `.env.example` to `.env` if you have no local configuration yet. Set the PostgreSQL password, both MinIO credentials and `LLM_API_KEY`. Leave `EMBEDDING_API_KEY` blank to reuse the GigaChat key. Follow the [GigaChat setup guide](back/README.md#gigachat-setup) for TLS.
 3. Run `docker compose --env-file .env -f deploy/docker/docker-compose.yml up --build`.
 4. Open [Swagger UI](http://127.0.0.1:8000/docs) and follow the [sample workflow](back/README.md#try-the-api).
 

@@ -2,11 +2,11 @@
 
 One Python 3.12 FastAPI process serves the REST API and runs PDF indexing. PostgreSQL stores the index, document metadata and conversations. MinIO stores original PDFs. There is one shared workspace with no login, tenant selector or per-user access controls. Keep this stack on a trusted local machine and use synthetic PDFs only.
 
-**Data handling.** The embedding service receives extracted chunks, filenames and search questions. Follow-up resolution may send recent conversation excerpts to Google. Generation receives the question, resolved query and selected passages. Deleting a document leaves earlier answers and their source snapshots in PostgreSQL. A document deletion cannot retract data already sent to a provider.
+**Data handling.** By default, GigaChat receives extracted passages and search queries for embedding, recent conversation excerpts for follow-ups, and the question, resolved query and selected passages for answers. If you select Google for either task, the corresponding inputs go to Google. The Google embedding adapter also sends filenames. Deleting a document leaves earlier answers and their source snapshots in PostgreSQL. A document deletion cannot retract data already sent to a provider.
 
 ## Configuration
 
-Run all commands in this guide from `back/`. Copy `.env.example` to the ignored `.env` once and fill in the blank values. Environment variables override file settings.
+Run all commands in this guide from `back/`. Copy `.env.example` to the ignored `.env` once and set `POSTGRES_PASSWORD`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` and `LLM_API_KEY`. Environment variables override file settings.
 
 | Settings | Purpose |
 | --- | --- |
@@ -14,18 +14,32 @@ Run all commands in this guide from `back/`. Copy `.env.example` to the ignored 
 | `POSTGRES_HOST`, `POSTGRES_PORT` | Native defaults are `127.0.0.1` and `5432`. |
 | `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` | Set a dedicated access key of at least three characters and a secret of at least eight. Compose uses this pair to initialize its local MinIO root account. |
 | `MINIO_ENDPOINT`, `MINIO_SECURE`, `MINIO_BUCKET` | Default to `127.0.0.1:9000`, false and `finai-pdfs`. Use a host and port without a scheme. The app creates a missing bucket and requires an unversioned bucket with no bucket policy. |
-| `LLM_API_KEY`, `EMBEDDING_API_KEY` | Supply credentials authorized for the respective models. The same key can be configured twice if it has both permissions. Keys stay on the server. |
-| `LLM_PROVIDER`, `LLM_MODEL`, `LLM_MAX_TOKENS` | Use `google_genai`, [gemini-3.5-flash-lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) and 2,000 output tokens by default. `LLM_TEMPERATURE` is optional and applies when the model supports sampling controls. |
-| `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSION`, `EMBEDDING_BATCH_SIZE` | Defaults are `google_genai`, [gemini-embedding-2](https://ai.google.dev/gemini-api/docs/embeddings), 768 and 8. See [index compatibility](#index-compatibility) before changes. |
-| `LLM_TIMEOUT_SECONDS`, `EMBEDDING_TIMEOUT_SECONDS`, `LLM_RETRIES`, `EMBEDDING_RETRIES` | Defaults are 60 and 30 seconds per attempt, with two retries for transient failures. Each adapter limits calls to two in flight and bounds the overall wait. |
-| `LLM_BASE_URL`, `EMBEDDING_BASE_URL` | Optional trusted Google-compatible API endpoints. Overrides receive the corresponding key and data. |
+| `LLM_API_KEY`, `EMBEDDING_API_KEY` | With GigaChat for both tasks, leave `EMBEDDING_API_KEY` blank to reuse `LLM_API_KEY` or supply a separate GigaChat authorization key. Other provider combinations require both keys. Keys stay on the server. |
+| `LLM_PROVIDER`, `LLM_MODEL`, `LLM_MAX_TOKENS` | Defaults are `gigachat`, `GigaChat-2-Max` and 2,000 output tokens. `LLM_TEMPERATURE` is optional. |
+| `GIGACHAT_SCOPE`, `GIGACHAT_CA_FILE` | The default scope is `GIGACHAT_API_PERS`. Both GigaChat clients share the scope and optional PEM certificate. |
+| `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSION`, `EMBEDDING_BATCH_SIZE` | Defaults are `gigachat`, [EmbeddingsGigaR](https://developers.sber.ru/docs/ru/gigachat/models/embeddings-giga-r), 2,560 dimensions and eight passages per batch. See [index compatibility](#index-compatibility) before changes. |
+| `LLM_TIMEOUT_SECONDS`, `EMBEDDING_TIMEOUT_SECONDS`, `LLM_RETRIES`, `EMBEDDING_RETRIES` | Defaults are 60 and 30 seconds per attempt, with two retries for transient failures. Generation and embedding share one GigaChat request slot to respect [personal access limits](https://developers.sber.ru/docs/ru/gigachat/limitations). Google adapters allow two concurrent calls each. |
+| `LLM_BASE_URL`, `EMBEDDING_BASE_URL` | Optional overrides for the selected providers. GigaChat uses `https://api.giga.chat/v1`. Only use trusted endpoints because they receive authorization headers and data. |
 | `DOCUMENT_MAX_SIZE_MB`, `INDEXING_CONCURRENCY` | Default to 20 MiB per upload and one active index job. |
 | `CHUNK_SIZE`, `CHUNK_OVERLAP` | Default to 1,000 and 200 characters. Keep overlap smaller than chunk size. |
 | `RETRIEVAL_TOP_K`, `RETRIEVAL_MIN_SCORE` | Default to five results and a minimum cosine similarity of 0.5. Tune with known questions in both languages. |
 | `CHAT_HISTORY_LIMIT`, `RAG_MAX_CONTEXT_TOKENS` | Up to ten recent messages for follow-ups and an 8,000-token evidence budget. Serialized UTF-8 byte length gives a conservative estimate that can select fewer passages. |
 | `ALLOWED_ORIGINS`, `LOG_LEVEL` | Use a JSON array of frontend origins, initially `["http://localhost:3000"]`. Application logging defaults to `INFO`. Keep external tracing disabled. |
 
-Only the Google adapters are implemented. Startup validates settings and storage. Verify model access with a synthetic upload and question, since health checks do not call Gemini.
+### GigaChat setup
+
+1. Obtain an [authorization key from GigaChat Studio](https://developers.sber.ru/docs/ru/gigachat/individuals-quickstart). Set `LLM_PROVIDER=gigachat`, `LLM_MODEL=GigaChat-2-Max` and paste the Base64 authorization key into `LLM_API_KEY` without a `Basic` prefix. The SDK handles [OAuth token acquisition and renewal](https://developers.sber.ru/docs/ru/gigachat/api/reference/rest/gigachat-api). Clear any previous Google `LLM_BASE_URL` override.
+2. Match the scope to your project. Use `GIGACHAT_API_PERS` for personal access, `GIGACHAT_API_B2B` for prepaid business access or `GIGACHAT_API_CORP` for postpaid business access. The selected model must support [structured JSON responses](https://developers.sber.ru/docs/ru/gigachat/guides/structured-output).
+3. Set `EMBEDDING_PROVIDER=gigachat`, `EMBEDDING_MODEL=EmbeddingsGigaR` and `EMBEDDING_DIMENSION=2560`. Clear any previous Google `EMBEDDING_API_KEY` and `EMBEDDING_BASE_URL` overrides. Check that the selected key has access to embeddings. For existing Gemini indexes, follow the [upgrade steps](#index-compatibility) before restarting.
+4. If the host or container lacks the [GigaChat root certificate](https://developers.sber.ru/docs/ru/gigachat/certificates), run the command below from `back/` and set `GIGACHAT_CA_FILE=certs/gigachat-ca.pem` in `.env`. Compose mounts the ignored certificate directory read-only. The client keeps TLS verification enabled and leaves the system trust store unchanged.
+
+```bash
+curl -fsSL https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt -o certs/gigachat-ca.pem
+```
+
+Restart the backend after changes. Verify access with a synthetic upload and question. Health checks do not call the models.
+
+Google remains optional. For Gemini generation use `LLM_PROVIDER=google_genai`, `LLM_MODEL=gemini-3.5-flash-lite` and a Google key in `LLM_API_KEY`. If you keep GigaChat embeddings, move the GigaChat key to `EMBEDDING_API_KEY`. For Gemini embeddings use `EMBEDDING_PROVIDER=google_genai`, `EMBEDDING_MODEL=gemini-embedding-2`, `EMBEDDING_DIMENSION=768` and a Google key in `EMBEDDING_API_KEY`. Clear provider-specific URL overrides when switching.
 
 ## Docker Compose
 
@@ -115,16 +129,36 @@ Request failures use a common JSON envelope. A duplicate PDF, even under another
 
 - The documents app hashes the single `file` field as it spools in bounded blocks. A durable upload intent tracks the independent MinIO write until the database commits the document. The database enforces workspace-wide hash uniqueness. Failed writes and losing races trigger cleanup.
 - FastAPI background tasks receive IDs. Indexing conditionally claims `pending` work, downloads a bounded temporary copy, checks the hash, extracts text with pdfplumber and splits pages with LangChain. A single text pass retains tables and nearby notes. Complex layouts can still lose column associations. Inspect cited pages when evaluating results.
-- Each batch uses distinct Gemini content items. Partial chunks stay invisible until publication. Deletion marks the record `deleting` first, so a delayed batch cannot publish it. Startup retries cleanup and requeues interrupted jobs, replacing partial chunks. In-process tasks have no durable scheduler. Restart the single process after interruption. Multiple workers or replicas would race recovery.
+- Following the [GigaChat embedding guide](https://developers.sber.ru/docs/ru/gigachat/guides/embeddings), the adapter sends original passages and adds a retrieval instruction only to queries. It matches each vector to its input by index and validates the batch before storing it. Partial chunks stay invisible until publication. Deletion marks the record `deleting` first, so a delayed batch cannot publish it. Startup retries cleanup and requeues interrupted jobs, replacing partial chunks. In-process tasks have no durable scheduler. Restart the single process after interruption. Multiple workers or replicas would race recovery.
 - The chat service serializes turns per chat. LangGraph resolves likely follow-ups, embeds the query, searches eligible workspace chunks by exact cosine distance, selects evidence, generates structured text and validates citations. Only recent history is used to resolve references. The model receives current evidence for facts. No ready corpus means no provider call. No qualifying evidence skips final generation.
 - The server checks IDs, numeric figures and common units against cited passages. These checks and the similarity threshold cannot prove semantic correctness. The assistant can abstain conservatively and cannot compute exhaustive totals across receipts.
-- The target is light load on 2 cores, 2 GB RAM and 64 GB disk. Keep one active index job. Allow space beyond the expected 5 GB of PDFs for temporary copies, extracted text, database indexes, write-ahead logs, container images and backups. A 768-dimensional float vector alone costs about 3 KiB per chunk. Exact scans grow with the chunk count. Monitor actual disk and memory use before increasing concurrency.
+- The target is light load on 2 cores, 2 GB RAM and 64 GB disk. Keep one active index job. Allow space beyond the expected 5 GB of PDFs for temporary copies, extracted text, database indexes, write-ahead logs, container images and backups. A 2,560-dimensional float vector alone costs about 10 KiB per chunk. Exact scans grow with the chunk count. Monitor actual disk and memory use before increasing concurrency.
 
 ## Index compatibility
 
-Changing only the generation model preserves the index. Startup rejects a mismatched embedding space or vector length. The query also filters provider, model and dimension before ranking. Changing the embedding model requires a complete re-embedding even at the same length.
+Fresh installations need only the normal migrations. Changing generation models leaves the index intact. Changing the embedding provider, model or dimension requires rebuilding affected documents. Migration `0002` preserves existing 768-dimensional Gemini vectors and allows 2,560-dimensional EmbeddingsGigaR vectors. Database constraints check the stored lengths. Startup blocks incompatible ready documents, and searches compare only vectors from the configured provider, model and dimension.
 
-For a planned rebuild, stop writes and back up both stores. Keep the original synthetic PDFs outside the application. With the old settings, remove affected documents through the API, preserving deleted-source history. Stop the backend, update the embedding adapter and model settings, and check the required input format. If the dimension changes, also change `VECTOR_SIZE` and add a new reviewed Alembic migration for the vector column. Leave prior revisions intact. Apply migrations, restart, re-upload the PDFs and check known page citations in both languages. Re-upload creates new identities. Preserving existing identities during a model change requires a separate offline migration.
+### Upgrade an existing Gemini index
+
+Back up PostgreSQL and MinIO together. Stop the backend, keep both stores available and update the embedding settings in `.env`. For a native installation, run the following from `back/` and then restart the single worker.
+
+```bash
+uv sync --frozen
+uv run alembic upgrade head
+uv run python -m src.reindex
+```
+
+For Compose, use this sequence from `back/` with the updated settings.
+
+```bash
+docker compose --env-file .env -f deploy/docker/docker-compose.yml stop backend
+docker compose --env-file .env -f deploy/docker/docker-compose.yml build backend
+docker compose --env-file .env -f deploy/docker/docker-compose.yml run --rm backend alembic upgrade head
+docker compose --env-file .env -f deploy/docker/docker-compose.yml run --rm backend python -m src.reindex
+docker compose --env-file .env -f deploy/docker/docker-compose.yml up -d backend
+```
+
+The command queues only incompatible ready documents in the current workspace. Running it again leaves pending documents alone. At startup the worker rebuilds the index from the original PDFs in MinIO, preserving document IDs, chats and historical citations. Rebuilding uses embedding quota. Monitor document status, retry failed documents and check known citations in both languages before tuning `RETRIEVAL_MIN_SCORE`. Downgrading to `0001` requires all stored vectors to be 768-dimensional again.
 
 ## OpenAPI and verification
 

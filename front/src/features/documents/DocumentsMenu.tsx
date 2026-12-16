@@ -1,46 +1,20 @@
-import { useEffect, useRef, type Ref, type RefObject } from "react";
-import { ChevronDown, LoaderCircle, Paperclip, Plus, RefreshCw, X } from "lucide-react";
-import { DocumentList, type DocumentListProps } from "./DocumentList";
+import type { Ref } from "react";
+import { ChevronDown, LoaderCircle, Paperclip } from "lucide-react";
+import { DocumentsPanel, type DocumentsPanelProps } from "./DocumentsPanel";
 
-interface Props extends DocumentListProps {
+interface Props extends DocumentsPanelProps {
   indexingCount: number;
-  file: RefObject<HTMLInputElement | null>;
-  indexed: boolean;
-  deleted: boolean;
-  refresh: () => void;
   upload: (file: File) => void;
-  open: boolean;
   menuRoot: Ref<HTMLDivElement>;
   documentsButton: Ref<HTMLButtonElement>;
   toggle: () => void;
-  dismissDocuments: () => void;
 }
 
 export function DocumentsMenu({
-  indexingCount,
-  items, disabled, duplicateId, retry, remove, file, status, indexed, deleted, refresh,
-  upload, unavailable, open, menuRoot, documentsButton, toggle, dismissDocuments,
+  indexingCount, upload, menuRoot, documentsButton, toggle, ...panel
 }: Props) {
-  const documentsPanel = useRef<HTMLElement>(null);
-  const duplicateRow = useRef<HTMLDivElement>(null);
-  const scroll = useRef<HTMLDivElement>(null);
-  const { transferring, refreshing } = status;
+  const { file, open, items } = panel;
   const count = items?.length ?? 0;
-
-  useEffect(() => {
-    if (!open) return;
-    const target = duplicateRow.current ?? documentsPanel.current;
-    target?.focus({ preventScroll: true });
-    target?.scrollIntoView({ block: "nearest" });
-  }, [open, duplicateId, status.duplicateFound]);
-
-  useEffect(() => {
-    if (transferring || deleted) documentsPanel.current?.focus();
-  }, [transferring, deleted]);
-
-  useEffect(() => {
-    if (indexed) scroll.current?.scrollTo(0, 0);
-  }, [indexed]);
 
   return (
     <>
@@ -83,57 +57,7 @@ export function DocumentsMenu({
           )}
           <ChevronDown size={16} />
         </button>
-        {open && (
-          <section
-            id="documents"
-            aria-label="Documents"
-            ref={documentsPanel}
-            tabIndex={-1}
-            className="documents"
-          >
-            <div className="sectionHead">
-              <h2>Documents</h2>
-              <button
-                type="button"
-                title="Refresh documents"
-                onClick={refresh}
-              >
-                <RefreshCw
-                  size={15}
-                  className={refreshing ? "spin" : ""}
-                />
-              </button>
-              <button
-                className="upload"
-                type="button"
-                disabled={disabled}
-                onClick={() => file.current?.click()}
-              >
-                <Plus size={17} />
-                Upload PDF
-              </button>
-              <button
-                type="button"
-                aria-label="Close documents"
-                onClick={dismissDocuments}
-              >
-                <X size={17} />
-              </button>
-            </div>
-            <div className="scroll" ref={scroll}>
-              <DocumentList
-                status={status}
-                unavailable={unavailable}
-                items={items}
-                disabled={disabled}
-                duplicateId={duplicateId}
-                duplicateRow={duplicateRow}
-                retry={retry}
-                remove={remove}
-              />
-            </div>
-          </section>
-        )}
+        <DocumentsPanel {...panel} />
       </div>
     </>
   );

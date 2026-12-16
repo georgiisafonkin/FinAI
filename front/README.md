@@ -42,6 +42,7 @@ The sample requires a running backend. If FinAI cannot connect, restore the serv
 - `src/app/` connects the workspace panels, manages keyboard navigation and coordinates connection recovery.
 - `src/api/` contains the HTTP client, endpoint methods, response types and query keys. Pass the query signal through to list requests so switching chats can cancel pending reads.
 - `src/features/` groups chat management, documents, messages, sources and settings. Each feature owns its UI and related data operations. The workspace shares a single document controller between the welcome screen and composer.
-- `src/shared/ui/` contains reusable presentation components. The existing stylesheet is [style.css](src/style.css).
+- `src/shared/ui/` contains reusable presentation components. Shared styles live alongside these components.
+- [style.css](src/style.css) imports shared, layout and feature styles in cascade order. Responsive layout overrides load last.
 
 The [design reference](docs/design-concept.png) is kept separately from bundled assets.

@@ -1,0 +1,31 @@
+.documentMenu > button[aria-expanded="true"],
+.settings > button[aria-expanded="true"] {
+  background: var(--mint);
+  color: var(--green);
+}
+.documents,
+#preferences {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 1;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 8px 32px #091d311a;
+  padding: 14px;
+  color: var(--ink);
+}
+
+.sectionHead {
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.sectionHead button {
+  font-size: max(0.74rem, 12px);
+  padding: 5px 2px;
+  gap: 2px;
+}
+.sectionHead h2 {
+  margin-right: 4px;
+}

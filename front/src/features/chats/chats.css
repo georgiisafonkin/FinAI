@@ -1,0 +1,83 @@
+.library {
+  background: var(--sidebar);
+  border-right: 1px solid var(--line);
+  padding: 0 12px;
+  overflow-y: auto;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  font-size: 2.22rem;
+  font-weight: 750;
+  letter-spacing: -0.05em;
+  padding: clamp(18px, 3.4vh, 36px) 10px;
+}
+.brand img {
+  width: 1.08em;
+}
+
+.recent {
+  flex: 1;
+  margin-top: clamp(12px, 2.8vh, 30px);
+  border-top: 1px solid var(--line);
+  padding-top: clamp(12px, 2.8vh, 30px);
+}
+.recent h2 {
+  margin-bottom: 16px;
+}
+.chatRow > button:first-child {
+  padding: 13px 10px;
+}
+.chatRow {
+  display: flex;
+  align-items: center;
+}
+.chatRow > button:first-child {
+  min-width: 0;
+}
+
+.chatRow > button:first-child svg {
+  width: 21px;
+}
+
+header {
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  padding: 0 var(--pad);
+  height: clamp(64px, 9.8vh, 98px);
+  flex: none;
+}
+
+header button {
+  font-size: 0.88rem;
+}
+header:has(.chatTitle) {
+  height: auto;
+  min-height: clamp(64px, 9.8vh, 98px);
+  padding-block: 10px;
+}
+.chatTitle {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+}
+.chatTitle input {
+  min-width: 0;
+  font: inherit;
+  font-weight: 600;
+  padding: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.chatTitle button {
+  padding: 9px 12px;
+}
+.chatTitle p {
+  grid-column: 1 / -1;
+  margin: 0;
+}

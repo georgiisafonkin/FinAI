@@ -1,0 +1,53 @@
+.settings {
+  position: relative;
+  margin-top: auto;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.settings > button {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 14px;
+  padding: 12px 10px;
+  font-size: 1.08rem;
+}
+#preferences {
+  width: 100%;
+  padding: 10px 6px;
+}
+
+.theme {
+  flex: none;
+  min-width: 0;
+  margin: auto 0 0;
+  border: 0;
+  padding: 0;
+}
+.theme legend {
+  float: left;
+  width: 100%;
+  padding: 4px 6px 10px;
+  color: var(--muted);
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+.theme div {
+  display: flex;
+  clear: both;
+  gap: 3px;
+  background: var(--soft);
+  border-radius: 10px;
+  padding: 4px;
+}
+.theme button {
+  flex: 1;
+  font-size: 0.8rem;
+  gap: 4px;
+  padding: 8px 4px;
+}
+.theme button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--green);
+  font-weight: 650;
+  box-shadow: 0 1px 4px #0002;
+}

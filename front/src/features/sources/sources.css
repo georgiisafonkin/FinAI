@@ -1,0 +1,47 @@
+.emptySources {
+  max-width: 36ch;
+  line-height: 1.6;
+  padding: 0 6px;
+}
+
+.sources {
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+}
+.sources h2 {
+  font-size: 1.48rem;
+}
+.sources .scroll {
+  padding: var(--pad) 1.2vw;
+}
+.card {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  padding: 14px;
+  text-align: left;
+  margin-bottom: 16px;
+  line-height: 1.5;
+  font-size: 1.06rem;
+}
+.card span {
+  gap: 12px;
+  padding: 0 6px;
+}
+.card strong {
+  display: block;
+  background: var(--soft);
+  border-radius: 6px;
+  font-weight: 500;
+  margin-top: 12px;
+  padding: 10px 14px;
+}
+.card[aria-pressed="true"] {
+  background: var(--mint);
+  border-color: transparent;
+  border-left: 5px solid #16ae59;
+  padding-left: 10px;
+}
+.card[aria-pressed="true"] strong {
+  background: light-dark(#c5eed9, #113b2c);
+}

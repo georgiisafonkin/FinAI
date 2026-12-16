@@ -100,13 +100,17 @@ class Documents:
             )
         )
 
-    async def queue_reindex(self, space: Space) -> int:
+    async def queue_reindex(self, space: Space, *, document_id: UUID | None = None) -> int:
         incompatible = (
             select(Chunk.id).where(Chunk.document_id == Document.id, ~space.matches()).exists()
         )
         queued = (
             update(Document)
-            .where(self.scope, Document.status == Status.ready, incompatible)
+            .where(
+                self.scope,
+                Document.status == Status.ready,
+                Document.id == document_id if document_id is not None else incompatible,
+            )
             .values(status=Status.pending, page_count=None)
             .returning(Document.id)
             .cte("queued")

@@ -20,9 +20,11 @@ from src.shared.errors import AppError, Details
 from src.shared.workspace import get_current_workspace
 
 
-async def queue_reindex(sessions: Sessions, workspace: UUID, space: Space) -> int:
+async def queue_reindex(
+    sessions: Sessions, workspace: UUID, space: Space, *, document_id: UUID | None = None
+) -> int:
     async with sessions.begin() as session:
-        return await Documents(session, workspace).queue_reindex(space)
+        return await Documents(session, workspace).queue_reindex(space, document_id=document_id)
 
 
 def missing() -> AppError:

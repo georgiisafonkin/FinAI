@@ -1,0 +1,1468 @@
+{
+  "components": {
+    "schemas": {
+      "BulkDelete": {
+        "additionalProperties": false,
+        "properties": {
+          "document_ids": {
+            "description": "Distinct documents to delete in order.",
+            "examples": [
+              [
+                "cb347201-e9d1-4de2-849e-3c32e4836f61"
+              ]
+            ],
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Document Ids",
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "document_ids"
+        ],
+        "title": "BulkDelete",
+        "type": "object"
+      },
+      "BulkResult": {
+        "properties": {
+          "items": {
+            "description": "One outcome per requested ID in input order.",
+            "items": {
+              "$ref": "#/components/schemas/Outcome"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "BulkResult",
+        "type": "object"
+      },
+      "ChatView": {
+        "examples": [
+          {
+            "created_at": "2026-01-12T09:00:00Z",
+            "id": "a6d1af24-e036-49ca-91bd-1ae2fca0d106",
+            "title": "Annual results",
+            "updated_at": "2026-01-12T09:15:00Z"
+          }
+        ],
+        "properties": {
+          "created_at": {
+            "description": "UTC creation timestamp.",
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "description": "Server-assigned chat identifier.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "description": "Original user-supplied title.",
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "UTC time of creation or the latest completed turn.",
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ChatView",
+        "type": "object"
+      },
+      "CreateChat": {
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "description": "User-supplied nonblank chat title.",
+            "examples": [
+              "Annual results"
+            ],
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "CreateChat",
+        "type": "object"
+      },
+      "Details": {
+        "properties": {
+          "document_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Existing document for a duplicate upload.",
+            "title": "Document Id"
+          },
+          "issues": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Issue"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Request validation problems without input values.",
+            "title": "Issues"
+          }
+        },
+        "title": "Details",
+        "type": "object"
+      },
+      "DocumentView": {
+        "examples": [
+          {
+            "content_type": "application/pdf",
+            "created_at": "2026-01-12T09:10:00Z",
+            "filename": "report-2025.pdf",
+            "id": "cb347201-e9d1-4de2-849e-3c32e4836f61",
+            "size_bytes": 8421,
+            "status": "pending",
+            "updated_at": "2026-01-12T09:10:00Z"
+          }
+        ],
+        "properties": {
+          "content_type": {
+            "description": "Verified PDF media type.",
+            "title": "Content Type",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "UTC upload timestamp.",
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "failure_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stable indexing failure code, if any.",
+            "title": "Failure Code"
+          },
+          "failure_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Safe indexing failure summary, if any.",
+            "title": "Failure Message"
+          },
+          "filename": {
+            "description": "Original display name.",
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "description": "Server-assigned document identifier.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "page_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Number of original pages after successful indexing.",
+            "title": "Page Count"
+          },
+          "size_bytes": {
+            "description": "Uploaded PDF size in bytes.",
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status",
+            "description": "Only ready documents are searchable."
+          },
+          "updated_at": {
+            "description": "UTC time of the latest state change.",
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "filename",
+          "content_type",
+          "size_bytes",
+          "page_count",
+          "status",
+          "failure_code",
+          "failure_message",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DocumentView",
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "code": {
+            "description": "Stable machine-readable error identifier.",
+            "title": "Code",
+            "type": "string"
+          },
+          "details": {
+            "$ref": "#/components/schemas/Details",
+            "description": "Additional context, empty when unavailable."
+          },
+          "message": {
+            "description": "Safe English summary.",
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "details"
+        ],
+        "title": "Error",
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/Error",
+            "description": "Failure information."
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse",
+        "type": "object"
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "description": "API process is running.",
+            "examples": [
+              "ok"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "Health",
+        "type": "object"
+      },
+      "Issue": {
+        "properties": {
+          "location": {
+            "description": "Field path in the request.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "reason": {
+            "description": "Validation rule that failed.",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "location",
+          "reason"
+        ],
+        "title": "Issue",
+        "type": "object"
+      },
+      "MessageView": {
+        "examples": [
+          {
+            "chat_id": "a6d1af24-e036-49ca-91bd-1ae2fca0d106",
+            "content": "The report lists 2025 revenue of RUB 150 million.",
+            "created_at": "2026-01-12T09:15:00Z",
+            "id": "80cc9ad1-efd1-49f6-a2d3-46736d21203d",
+            "role": "assistant",
+            "sources": [
+              {
+                "document_id": "cb347201-e9d1-4de2-849e-3c32e4836f61",
+                "filename": "report-2025-ru.pdf",
+                "is_deleted": false,
+                "pages": [
+                  12,
+                  13
+                ]
+              }
+            ]
+          }
+        ],
+        "properties": {
+          "chat_id": {
+            "description": "Conversation owning this message.",
+            "format": "uuid",
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "content": {
+            "description": "Original question or plain-text answer.",
+            "title": "Content",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "UTC time the turn was saved.",
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "description": "Persisted message identifier.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "description": "Message author.",
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "sources": {
+            "description": "Cited documents, empty for questions and abstentions.",
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "chat_id",
+          "role",
+          "content",
+          "sources",
+          "created_at"
+        ],
+        "title": "MessageView",
+        "type": "object"
+      },
+      "Outcome": {
+        "properties": {
+          "document_id": {
+            "description": "Requested document.",
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Error"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Safe failure details or null after success."
+          },
+          "status": {
+            "description": "Individual deletion outcome.",
+            "enum": [
+              "deleted",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_id",
+          "status",
+          "error"
+        ],
+        "title": "Outcome",
+        "type": "object"
+      },
+      "Page_ChatView_": {
+        "properties": {
+          "items": {
+            "description": "Items in the requested order.",
+            "items": {
+              "$ref": "#/components/schemas/ChatView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "description": "Requested page size.",
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "description": "Requested starting position.",
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Total matches before pagination.",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[ChatView]",
+        "type": "object"
+      },
+      "Page_DocumentView_": {
+        "properties": {
+          "items": {
+            "description": "Items in the requested order.",
+            "items": {
+              "$ref": "#/components/schemas/DocumentView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "description": "Requested page size.",
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "description": "Requested starting position.",
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Total matches before pagination.",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[DocumentView]",
+        "type": "object"
+      },
+      "Page_MessageView_": {
+        "properties": {
+          "items": {
+            "description": "Items in the requested order.",
+            "items": {
+              "$ref": "#/components/schemas/MessageView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "description": "Requested page size.",
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "description": "Requested starting position.",
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Total matches before pagination.",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[MessageView]",
+        "type": "object"
+      },
+      "Question": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "description": "Nonblank question in English or Russian.",
+            "examples": [
+              "What was revenue in 2025?"
+            ],
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Content",
+            "type": "string"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "title": "Question",
+        "type": "object"
+      },
+      "Source": {
+        "properties": {
+          "document_id": {
+            "description": "Immutable original document ID.",
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "filename": {
+            "description": "Filename at the time of the answer.",
+            "title": "Filename",
+            "type": "string"
+          },
+          "is_deleted": {
+            "description": "True when the original document has been hard-deleted.",
+            "title": "Is Deleted",
+            "type": "boolean"
+          },
+          "pages": {
+            "description": "Sorted unique one-based PDF pages.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Pages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "document_id",
+          "filename",
+          "pages",
+          "is_deleted"
+        ],
+        "title": "Source",
+        "type": "object"
+      },
+      "Status": {
+        "enum": [
+          "pending",
+          "processing",
+          "ready",
+          "failed",
+          "deleting"
+        ],
+        "title": "Status",
+        "type": "string"
+      }
+    }
+  },
+  "info": {
+    "description": "Ask questions about indexed test PDFs in one shared workspace.",
+    "title": "FinAI",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/chats": {
+      "get": {
+        "description": "List conversations by most recent activity first, breaking ties by ID.",
+        "operationId": "listChats",
+        "parameters": [
+          {
+            "description": "Maximum number of items to return.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Maximum number of items to return.",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of items to skip.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Number of items to skip.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ChatView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected service failure."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Database or storage unavailable."
+          }
+        },
+        "summary": "List Chats",
+        "tags": [
+          "Chats"
+        ]
+      },
+      "post": {
+        "description": "Create an independent conversation with a user-supplied title.",
+        "operationId": "createChat",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateChat"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected service failure."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Database or storage unavailable."
+          }
+        },
+        "summary": "Create Chat",
+        "tags": [
+          "Chats"
+        ]
+      }
+    },
+    "/api/v1/chats/{chat_id}": {
+      "delete": {
+        "description": "Delete a conversation and its messages while preserving workspace documents.",
+        "operationId": "deleteChat",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Chat not found."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected service failure."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Database or storage unavailable."
+          }
+        },
+        "summary": "Delete Chat",
+        "tags": [
+          "Chats"
+        ]
+      }
+    },
+    "/api/v1/chats/{chat_id}/messages": {
+      "get": {
+        "description": "Return messages in chronological turn order, including historical citations.",
+        "operationId": "listMessages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Maximum number of items to return.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Maximum number of items to return.",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of items to skip.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Number of items to skip.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_MessageView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Chat not found."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected service failure."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Database or storage unavailable."
+          }
+        },
+        "summary": "List Messages",
+        "tags": [
+          "Chats"
+        ]
+      },
+      "post": {
+        "description": "Save the complete turn and return the assistant response. Abstentions have no sources.",
+        "operationId": "sendMessage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Chat Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Question"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Chat not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Evidence changed during generation."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected service failure."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Model call failed. The turn was not saved."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Database or storage unavailable."
+          }
+        },
+        "summary": "Send Message",
+        "tags": [
+          "Chats"
+        ]
+      }
+    },
+    "/api/v1/documents": {
+      "get": {
+        "description": "List all document states, newest uploads first, with IDs breaking ties.",
+        "operationId": "listDocuments",
+        "parameters": [
+          {
+            "description": "Maximum number of items to return.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Maximum number of items to return.",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of items to skip.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Number of items to skip.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_DocumentView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected service failure."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Database or storage unavailable."
+          }
+        },
+        "summary": "List Documents",
+        "tags": [
+          "Documents"
+        ]
+      },
+      "post": {
+        "description": "Store a single PDF and queue indexing. Poll the document list for completion.",
+        "operationId": "uploadDocument",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "encoding": {
+                "file": {
+                  "contentType": "application/pdf"
+                }
+              },
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "file": {
+                    "description": "One nonempty test PDF.",
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "DOCUMENT_ALREADY_EXISTS",
+                    "details": {
+                      "document_id": "cb347201-e9d1-4de2-849e-3c32e4836f61"
+                    },
+                    "message": "This file already exists in the workspace."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Duplicate PDF in this workspace."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "PDF exceeds the file limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported filename, type or signature."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected service failure."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Database or storage unavailable."
+          }
+        },
+        "summary": "Upload Document",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
+    "/api/v1/documents/bulk-delete": {
+      "post": {
+        "description": "Delete each requested document independently and report partial failures.",
+        "operationId": "bulkDeleteDocuments",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkDelete"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected service failure."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Database or storage unavailable."
+          }
+        },
+        "summary": "Bulk Delete Documents",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{document_id}": {
+      "delete": {
+        "description": "Remove the object, chunks and record. Preserve historical source snapshots.",
+        "operationId": "deleteDocument",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Document not found."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected service failure."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Database or storage unavailable."
+          }
+        },
+        "summary": "Delete Document",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{document_id}/retry": {
+      "post": {
+        "description": "Queue a failed document again using its retained PDF.",
+        "operationId": "retryDocument",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Document not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Document is not failed."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected service failure."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Database or storage unavailable."
+          }
+        },
+        "summary": "Retry Document",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "description": "Check process liveness without calling external services.",
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health",
+        "tags": [
+          "Health"
+        ]
+      }
+    }
+  }
+}

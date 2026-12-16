@@ -6,6 +6,7 @@ import {
   Files,
   Menu,
   MessageSquare,
+  Unplug,
   Paperclip,
   Plus,
   RefreshCw,
@@ -248,6 +249,13 @@ export default function App() {
   const unavailable = [documents, chats, messages, indexing, ask].some(
     (result) => result.error instanceof Unavailable || result.isPaused,
   );
+  const retrying =
+    documents.isFetching || chats.isFetching || messages.isFetching;
+  function reconnect() {
+    if (indexing.error instanceof Unavailable) indexing.reset();
+    if (ask.error instanceof Unavailable) ask.reset();
+    void client.refetchQueries({ type: "active" });
+  }
   const uploadDisabled = unavailable || indexing.isPending;
   const canSend =
     !unavailable &&
@@ -348,6 +356,17 @@ export default function App() {
             <Files size={18} /> Sources
           </button>
         </header>
+        {unavailable && (
+          <div className="connection" role="alert">
+            <Unplug size={18} />
+            <span>
+              Cannot connect to FinAI. Check your connection and try again.
+            </span>
+            <button disabled={retrying} onClick={reconnect}>
+              {retrying ? "Retrying…" : "Retry"}
+            </button>
+          </div>
+        )}
         <div className="thread" ref={thread} aria-live="polite">
           {messages.isLoading && !busy && <p>Loading messages…</p>}
           {!unavailable && messages.error && (

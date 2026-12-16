@@ -405,6 +405,22 @@ textarea {
 textarea::placeholder {
   color: var(--muted);
 }
+.connection {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: light-dark(#fff3f1, #381f24);
+  margin: 16px var(--pad) 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+.connection button {
+  flex: none;
+  margin-left: auto;
+  font-weight: 650;
+}
 .actions {
   display: flex;
   gap: 12px;

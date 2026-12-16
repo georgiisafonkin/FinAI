@@ -11,3 +11,5 @@ class Evidence:
     page_end: int
     text: str
     score: float
+    chunk_index: int = 0
+    neighbor: bool = False

@@ -6,7 +6,6 @@ import {
   ChevronDown,
   Files,
   Settings,
-  Copy,
   Menu,
   MessageSquare,
   ReceiptText,
@@ -22,181 +21,20 @@ import { documentsApi } from "./api/documents";
 import { messagesApi } from "./api/messages";
 import { queryKeys } from "./api/queryKeys";
 import { DuplicateDocument, RequestError, Unavailable } from "./api/errors";
-import type { Chat, DocumentView, Message, Source } from "./api/types";
+import type { Chat, DocumentView, Message } from "./api/types";
+import { ChatTitleForm } from "./features/chats/ChatTitleForm";
+import { titleFromQuestion } from "./features/chats/chatTitle";
+import { countDocuments, progress } from "./features/documents/documentStatus";
+import { failureAdvice } from "./features/documents/documentErrors";
+import { CopyAnswer } from "./features/messages/CopyAnswer";
+import { citation, pages } from "./features/sources/sourceFormat";
+import { PdfIcon } from "./shared/ui/PdfIcon";
+import { ErrorDetails } from "./shared/ui/ErrorDetails";
 import { ThemeSetting } from "./Theme";
 import receiptUrl from "../demo-receipt.pdf?url&no-inline";
 
 const sampleUpload = Symbol("sample");
 const question = "What is the total amount on this receipt?";
-const progress = {
-  pending: "Queued for indexing",
-  processing: "Indexing…",
-  ready: "Ready for questions",
-  deleting: "Deleting…",
-  failed: "Indexing failed",
-};
-
-function failureAdvice(code: string | null) {
-  switch (code) {
-    case "OCR_REQUIRED":
-      return "Upload a copy with selectable text.";
-    case "PDF_EXTRACTION_FAILED":
-      return "Upload an unlocked, readable copy.";
-    case "PROVIDER_ERROR":
-      return "The indexing service failed. Try again later.";
-    default:
-      return "Retry indexing to make it searchable.";
-  }
-}
-
-function ErrorDetails({
-  code,
-  message,
-}: {
-  code: string | null;
-  message?: string | null;
-}) {
-  if (!code && !message) return null;
-  return (
-    <details>
-      <summary>Show details</summary>
-      {message} {code && <code>{code}</code>}
-    </details>
-  );
-}
-
-function PdfIcon() {
-  return (
-    <svg aria-hidden="true" width="26" height="30" viewBox="0 0 26 30">
-      <path
-        d="M3 1H17L25 9V27Q25 29 23 29H3Q1 29 1 27V3Q1 1 3 1ZM17 1V9H25"
-        fill="white"
-        stroke="#e7212c"
-        strokeWidth="1.4"
-      />
-      <text x="4" y="23" fontSize="9" fontWeight="600" fill="#d91722">
-        PDF
-      </text>
-    </svg>
-  );
-}
-
-function CopyAnswer({ content }: { content: string }) {
-  const [label, setLabel] = useState("Copy answer");
-  useEffect(() => {
-    if (label === "Copy answer") return;
-    const timer = setTimeout(() => setLabel("Copy answer"), 2000);
-    return () => clearTimeout(timer);
-  }, [label]);
-  return (
-    <button
-      className="copy"
-      title={label}
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(content);
-          setLabel("Copied");
-        } catch {
-          setLabel("Copy failed");
-        }
-      }}
-    >
-      {label === "Copy answer" ? <Copy /> : label}
-    </button>
-  );
-}
-
-function citation(source: Source, sources: Source[]) {
-  const duplicate = sources.some(
-    (other) =>
-      other.filename === source.filename &&
-      other.document_id !== source.document_id,
-  );
-  return (
-    source.filename +
-    (duplicate ? " · " + source.document_id : "") +
-    (source.is_deleted ? " (deleted)" : "")
-  );
-}
-
-function pages(source: Source) {
-  return (
-    (source.pages.length === 1 ? "Page " : "Pages ") + source.pages.join(", ")
-  );
-}
-
-function ChatTitleForm({
-  pending,
-  error,
-  onSave,
-  onCancel,
-}: {
-  pending: boolean;
-  error: Error | null;
-  onSave: (title: string) => void;
-  onCancel: () => void;
-}) {
-  const field = useRef<HTMLInputElement>(null);
-  const [title, setTitle] = useState("New chat");
-  const [invalid, setInvalid] = useState(false);
-  useEffect(() => {
-    field.current?.focus();
-    field.current?.select();
-  }, []);
-  const message = invalid
-    ? "Enter a nonblank title of up to 200 characters without null characters."
-    : error && (error.message || "Could not connect to FinAI. Try again.");
-  return (
-    <form
-      className="chatTitle"
-      aria-label="Create chat"
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && !event.nativeEvent.isComposing) {
-          event.stopPropagation();
-          if (!pending) onCancel();
-        }
-      }}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (pending) return;
-        if (
-          !title.trim() ||
-          title.includes("\0") ||
-          Array.from(title).length > 200
-        ) {
-          setInvalid(true);
-          field.current?.focus();
-          return;
-        }
-        onSave(title);
-      }}
-    >
-      <input
-        ref={field}
-        aria-label="Chat title"
-        value={title}
-        aria-invalid={invalid}
-        aria-describedby={message ? "titleError" : undefined}
-        readOnly={pending}
-        onChange={(event) => {
-          setTitle(event.target.value);
-          setInvalid(false);
-        }}
-      />
-      <button className="primary" type="submit" disabled={pending}>
-        Save
-      </button>
-      <button type="button" disabled={pending} onClick={onCancel}>
-        Cancel
-      </button>
-      {message && (
-        <p role="alert" id="titleError">
-          {message}
-        </p>
-      )}
-    </form>
-  );
-}
 
 export default function App() {
   const client = useQueryClient();
@@ -234,15 +72,7 @@ export default function App() {
         : false,
   });
   const docs = documents.data ?? [];
-  const counts = {
-    pending: 0,
-    processing: 0,
-    ready: 0,
-    failed: 0,
-    deleting: 0,
-  };
-  for (const doc of docs) counts[doc.status]++;
-  const { ready, pending, processing, failed } = counts;
+  const { ready, pending, processing, failed } = countDocuments(docs);
   const duplicate = docs.find((doc) => doc.id === duplicateId);
   const chats = useQuery({
     queryKey: queryKeys.chats,
@@ -341,9 +171,7 @@ export default function App() {
     mutationFn: async (content: string) => {
       let target = chat;
       if (!target) {
-        target = await createChat(
-          Array.from(content.trim()).slice(0, 80).join(""),
-        );
+        target = await createChat(titleFromQuestion(content));
         setChat(target);
         void client.invalidateQueries({ queryKey: queryKeys.chats });
       }

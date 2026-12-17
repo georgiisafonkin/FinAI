@@ -1,3 +1,4 @@
+import { useLanguage } from "../../shared/language";
 import { useEffect, useRef, type RefObject } from "react";
 import { X } from "lucide-react";
 import type { Message } from "../../api/types";
@@ -18,6 +19,7 @@ interface Props {
 export function SourcesPanel({
   history, loading, selection, onSelect, showingSources, closeSources, dismissDrawer,
 }: Props) {
+  const { t } = useLanguage();
   const selectedCard = useRef<HTMLButtonElement>(null);
   const current =
     history.find((m) => m.id === selection?.message) ??
@@ -32,13 +34,13 @@ export function SourcesPanel({
   }, [selection, showingSources]);
 
   return (
-    <aside className="sources" id="sources" aria-label="Sources">
+    <aside className="sources" id="sources" aria-label={t("Sources")}>
       <header>
-        <h2>Sources</h2>
+        <h2>{t("Sources")}</h2>
         <button
           className="drawerControl"
           ref={closeSources}
-          aria-label="Close sources"
+          aria-label={t("Close sources")}
           onClick={dismissDrawer}
         >
           <X />
@@ -48,13 +50,13 @@ export function SourcesPanel({
         {!current?.sources.length && (
           <p className="emptySources">
             {current
-              ? "No sources cited for this answer."
+              ? t("No sources cited for this answer.")
               : loading
-                ? "Loading sources\u2026"
-                : "Cited documents and page numbers will appear here after your first answer."}
+                ? t("Loading sources…")
+                : t("Cited documents and page numbers will appear here after your first answer.")}
           </p>
         )}
-        {current && formatSources(current.sources).map(({ id, name, pages }) => (
+        {current && formatSources(current.sources, t).map(({ id, name, pages }) => (
           <button
             key={id}
             ref={id === active ? selectedCard : null}

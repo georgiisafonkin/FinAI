@@ -18,8 +18,7 @@ async function send(path: string, init?: RequestInit) {
   const { code, message, details } = body.error;
   if (code === "DOCUMENT_ALREADY_EXISTS" && details?.document_id)
     throw new DuplicateDocument(message, details.document_id);
-  if (path.startsWith("documents")) throw new RequestError(message, code);
-  throw new Error(`${message} (${code})`);
+  throw new RequestError(message, code);
 }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {

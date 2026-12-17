@@ -1,3 +1,4 @@
+import { useLanguage } from "../../shared/language";
 import type { ReactNode, Ref } from "react";
 import { Plus, X } from "lucide-react";
 
@@ -13,15 +14,16 @@ interface Props {
 export function ChatSidebar({
   children, inert, disabled, closeButton, onClose, onNew,
 }: Props) {
+  const { t } = useLanguage();
   return (
-    <aside inert={inert} className="library" aria-label="Workspace">
+    <aside inert={inert} className="library" aria-label={t("Workspace")}>
       <div className="brand">
         <img src="/finai.svg" alt="" />
         FinAI
         <button
           className="mobile"
           ref={closeButton}
-          aria-label="Close workspace"
+          aria-label={t("Close workspace")}
           onClick={onClose}
         >
           <X />
@@ -33,7 +35,7 @@ export function ChatSidebar({
         onClick={onNew}
       >
         <Plus />
-        New chat
+        {t("New chat")}
       </button>
       {children}
     </aside>

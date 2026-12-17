@@ -1,3 +1,4 @@
+import { useLanguage } from "../../shared/language";
 import { MessageSquare, Trash2 } from "lucide-react";
 import type { Chat } from "../../api/types";
 
@@ -18,19 +19,20 @@ export function ChatList({
   chats, loading, error, deleteError, currentId, unavailable, busy,
   onRetry, onSelect, onDelete,
 }: Props) {
+  const { t, errorText } = useLanguage();
   return (
     <section className="recent">
-      <h2>Recent chats</h2>
-      {deleteError && <p role="alert">{deleteError.message}</p>}
+      <h2>{t("Recent chats")}</h2>
+      {deleteError && <p role="alert">{errorText(deleteError)}</p>}
       <div className="scroll">
-        {loading && <p>Loading chats…</p>}
+        {loading && <p>{t("Loading chats…")}</p>}
         {!unavailable && error && (
           <p role="alert">
-            {error.message}{" "}
-            <button onClick={onRetry}>Retry</button>
+            {errorText(error)}{" "}
+            <button onClick={onRetry}>{t("Retry")}</button>
           </p>
         )}
-        {!unavailable && chats?.length === 0 && <p>No chats yet.</p>}
+        {!unavailable && chats?.length === 0 && <p>{t("No chats yet.")}</p>}
         {chats?.map((item) => (
           <div key={item.id} className="chatRow">
             <button
@@ -44,12 +46,12 @@ export function ChatList({
             </button>
             <button
               className="delete"
-              aria-label={"Delete chat " + item.title}
+              aria-label={t("Delete chat ") + item.title}
               disabled={busy || unavailable}
               onClick={() => {
                 if (
                   window.confirm(
-                    `Delete chat “${item.title}” and all its messages?`,
+                    t("Delete chat “{name}” and all its messages?", item.title),
                   )
                 )
                   onDelete(item.id);

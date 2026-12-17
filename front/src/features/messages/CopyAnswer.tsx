@@ -1,8 +1,10 @@
+import { useLanguage, type Label } from "../../shared/language";
 import { useEffect, useState } from "react";
 import { Copy } from "lucide-react";
 
 export function CopyAnswer({ content }: { content: string }) {
-  const [label, setLabel] = useState("Copy answer");
+  const { t } = useLanguage();
+  const [label, setLabel] = useState<Label>("Copy answer");
   useEffect(() => {
     if (label === "Copy answer") return;
     const timer = setTimeout(() => setLabel("Copy answer"), 2000);
@@ -11,7 +13,7 @@ export function CopyAnswer({ content }: { content: string }) {
   return (
     <button
       className="copy"
-      title={label}
+      title={t(label)}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(content);
@@ -21,7 +23,7 @@ export function CopyAnswer({ content }: { content: string }) {
         }
       }}
     >
-      {label === "Copy answer" ? <Copy /> : label}
+      {label === "Copy answer" ? <Copy /> : t(label)}
     </button>
   );
 }

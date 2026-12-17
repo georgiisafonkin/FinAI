@@ -1,3 +1,4 @@
+import { useLanguage } from "../../shared/language";
 import { Files, Menu } from "lucide-react";
 import { ChatTitleForm } from "./ChatTitleForm";
 
@@ -17,6 +18,7 @@ export function ChatHeader({
   title, naming, pending, error, showingSources, onSave, onCancel,
   onOpenLibrary, onOpenSources,
 }: Props) {
+  const { t } = useLanguage();
   return (
     <header>
       {naming ? (
@@ -30,13 +32,13 @@ export function ChatHeader({
         <>
           <button
             className="mobile"
-            aria-label="Open workspace"
+            aria-label={t("Open workspace")}
             onClick={(event) => onOpenLibrary(event.currentTarget)}
           >
             <Menu />
           </button>
           <h1 className="truncate" title={title}>
-            {title ?? "New chat"}
+            {title ?? t("New chat")}
           </h1>
           <button
             className="drawerControl"
@@ -44,7 +46,7 @@ export function ChatHeader({
             aria-controls="sources"
             onClick={(event) => onOpenSources(event.currentTarget)}
           >
-            <Files size={18} /> Sources
+            <Files size={18} /> {t("Sources")}
           </button>
         </>
       )}

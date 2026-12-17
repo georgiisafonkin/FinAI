@@ -1,3 +1,4 @@
+import { useLanguage } from "../../shared/language";
 import { useEffect, useRef, useState } from "react";
 import { isValidChatTitle } from "./chatTitle";
 
@@ -12,20 +13,22 @@ export function ChatTitleForm({
   onSave: (title: string) => void;
   onCancel: () => void;
 }) {
+  const { t, errorText } = useLanguage();
   const field = useRef<HTMLInputElement>(null);
-  const [title, setTitle] = useState("New chat");
+  const [draft, setTitle] = useState<string>();
+  const title = draft ?? t("New chat");
   const [invalid, setInvalid] = useState(false);
   useEffect(() => {
     field.current?.focus();
     field.current?.select();
   }, []);
   const message = invalid
-    ? "Enter a nonblank title of up to 200 characters without null characters."
-    : error && (error.message || "Could not connect to FinAI. Try again.");
+    ? t("Enter a nonblank title of up to 200 characters without null characters.")
+    : error && errorText(error);
   return (
     <form
       className="chatTitle"
-      aria-label="Create chat"
+      aria-label={t("Create chat")}
       onKeyDown={(event) => {
         if (event.key === "Escape" && !event.nativeEvent.isComposing) {
           event.stopPropagation();
@@ -45,7 +48,7 @@ export function ChatTitleForm({
     >
       <input
         ref={field}
-        aria-label="Chat title"
+        aria-label={t("Chat title")}
         value={title}
         aria-invalid={invalid}
         aria-describedby={message ? "titleError" : undefined}
@@ -56,10 +59,10 @@ export function ChatTitleForm({
         }}
       />
       <button className="primary" type="submit" disabled={pending}>
-        Save
+        {t("Save")}
       </button>
       <button type="button" disabled={pending} onClick={onCancel}>
-        Cancel
+        {t("Cancel")}
       </button>
       {message && (
         <p role="alert" id="titleError">

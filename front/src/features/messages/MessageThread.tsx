@@ -1,3 +1,4 @@
+import { useLanguage } from "../../shared/language";
 import { useEffect, useRef, type ReactNode } from "react";
 import type { Message } from "../../api/types";
 import type { CitationActions } from "../sources/types";
@@ -19,6 +20,7 @@ export function MessageThread({
   chatId, history, busy, unavailable, loading, error, pendingQuestion,
   retry, children, selection, onSelect,
 }: Props) {
+  const { t, errorText } = useLanguage();
   const thread = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (thread.current)
@@ -28,11 +30,11 @@ export function MessageThread({
 
   return (
     <div className="thread" ref={thread} aria-live="polite">
-      {loading && !busy && <p>Loading messages…</p>}
+      {loading && !busy && <p>{t("Loading messages…")}</p>}
       {!unavailable && error && (
         <p role="alert">
-          {error.message}{" "}
-          <button onClick={retry}>Retry</button>
+          {errorText(error)}{" "}
+          <button onClick={retry}>{t("Retry")}</button>
         </p>
       )}
       {!history.length && !busy && !loading && !error && children}
@@ -53,7 +55,7 @@ export function MessageThread({
       {pendingQuestion && (
         <>
           <div className="question">{pendingQuestion}</div>
-          <p role="status">Searching documents…</p>
+          <p role="status">{t("Searching documents…")}</p>
         </>
       )}
     </div>

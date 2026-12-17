@@ -1,6 +1,7 @@
+import type { Translate } from "../../shared/language";
 import type { Source } from "../../api/types";
 
-export function formatSources(sources: Source[]) {
+export function formatSources(sources: Source[], t: Translate) {
   const files = new Map<string, string>();
   const ambiguous = new Set<string>();
   for (const { filename, document_id } of sources) {
@@ -14,9 +15,9 @@ export function formatSources(sources: Source[]) {
     name:
       filename +
       (ambiguous.has(filename) ? " · " + document_id : "") +
-      (is_deleted ? " (deleted)" : ""),
+      (is_deleted ? t(" (deleted)") : ""),
     pages: pages.length
-      ? (pages.length === 1 ? "Page " : "Pages ") + pages.join(", ")
+      ? (pages.length === 1 ? t("Page ") : t("Pages ")) + pages.join(", ")
       : "",
   }));
 }

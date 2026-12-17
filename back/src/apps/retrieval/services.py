@@ -1,4 +1,6 @@
 import logging
+import re
+from dataclasses import replace
 from itertools import islice
 from typing import BinaryIO
 from uuid import UUID
@@ -8,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.apps.retrieval.extraction import Extractor, Passage
 from src.apps.retrieval.models import Chunk, Space
-from src.apps.retrieval.ranking import rerank
+from src.apps.retrieval.ranking import MAX_REPORTS, YEAR, rerank, statement_patterns
 from src.apps.retrieval.repositories import ChunkRepository
 from src.apps.retrieval.schemas import Evidence
 from src.core.config import Settings
@@ -45,11 +47,73 @@ class Retrieval:
         with stage("embedding.query", provider=self.space.provider, model=self.space.model):
             return await self.embedder.query(query)
 
+    async def _statements(
+        self,
+        session: AsyncSession,
+        repository: ChunkRepository,
+        vector: list[float],
+        query: str,
+        anchors: list[Evidence],
+        patterns: list[str],
+    ) -> list[Evidence]:
+        # Reranking places the first qualifying match for each report at the front.
+        reports: dict[UUID, Evidence] = {}
+        for hit in anchors[:MAX_REPORTS]:
+            reports.setdefault(hit.document_id, hit)
+        years = set(YEAR.findall(query))
+        tables: dict[UUID, list[Evidence]] = {doc: [] for doc in reports}
+        for hit in anchors:
+            if hit.document_id not in tables or tables[hit.document_id]:
+                continue
+            if years and not years.intersection(YEAR.findall(hit.text)):
+                continue
+            if all(re.search(pattern, hit.text, re.I | re.M) for pattern in patterns):
+                tables[hit.document_id].append(hit)
+
+        # A single query per missing metric covers all reports with that gap.
+        missing_count = 0
+        for pattern in patterns:
+            missing = {
+                doc
+                for doc, entries in tables.items()
+                if not any(re.search(pattern, entry.text, re.I | re.M) for entry in entries)
+            }
+            if missing:
+                rows = await repository.statement_matches(
+                    session, vector, missing, pattern, patterns, years
+                )
+                missing_count += len(missing) - len(rows)
+                for row in rows:
+                    tables[row.document_id].append(row)
+
+        # The column dates and scale often occupy the preceding chunk.
+        statements = [entry for entries in tables.values() for entry in entries]
+        nearby = await repository.neighbors(session, statements, vector)
+        preceding = {(hit.document_id, hit.chunk_index + 1): hit for hit in nearby}
+        priority: list[Evidence] = []
+        for doc, anchor in reports.items():
+            priority.append(anchor)
+            for row in tables[doc]:
+                if row.chunk_id != anchor.chunk_id:
+                    priority.append(replace(row, support_for=anchor.chunk_id))
+                header = preceding.get((doc, row.chunk_index))
+                if header and header.page_start == row.page_start:
+                    priority.append(replace(header, support_for=row.chunk_id))
+        event(
+            "retrieval.statements",
+            reports=len(reports),
+            metrics=len(patterns),
+            tables=len(statements),
+            missing=missing_count,
+        )
+        return priority
+
     async def search(
         self, workspace: UUID, vector: list[float], query: str, *, expanded: bool = False
     ) -> list[Evidence]:
         limit = self.limit * (2 if expanded else 1)
         repository = ChunkRepository(workspace, self.space)
+        patterns = statement_patterns(query)
         with stage(
             "retrieval.search", limit=limit, threshold=self.threshold, expanded=expanded
         ) as stats:
@@ -57,16 +121,23 @@ class Retrieval:
                 semantic, lexical = await repository.candidates(
                     session, vector, query, self.threshold, 2 * limit
                 )
-                anchors = rerank(semantic, lexical, query, limit)
+                anchors = rerank(semantic, lexical, query, limit, diversify=bool(patterns))
                 neighbor_limit = 6 if expanded else 3
                 nearby = await repository.neighbors(session, anchors[:neighbor_limit], vector)
-            ids = {hit.chunk_id for hit in anchors}
-            hits = anchors + [hit for hit in nearby if hit.chunk_id not in ids]
+                priority = (
+                    await self._statements(session, repository, vector, query, anchors, patterns)
+                    if patterns and anchors
+                    else []
+                )
+            unique: dict[UUID, Evidence] = {}
+            for hit in priority + anchors + nearby:
+                unique.setdefault(hit.chunk_id, hit)
+            hits = list(unique.values())
             stats.update(
                 semantic=len(semantic),
                 lexical=len(lexical),
                 matches=len(anchors),
-                neighbors=len(hits) - len(anchors),
+                neighbors=sum(hit.neighbor for hit in hits),
             )
             for rank, hit in enumerate(hits, 1):
                 event(
@@ -77,6 +148,7 @@ class Retrieval:
                     page=hit.page_start,
                     chunk_index=hit.chunk_index,
                     neighbor=hit.neighbor,
+                    supporting=hit.support_for is not None,
                     score=round(hit.score, 5),
                 )
             return hits

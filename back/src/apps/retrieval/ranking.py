@@ -14,6 +14,41 @@ FILLER = frozenset(
     "документе отчете отчёте год году года годах".split()
 )
 
+MAX_REPORTS = 4
+
+
+def statement_patterns(query: str) -> list[str]:
+    """Split a comparison into fixed bilingual row searches within matched reports."""
+    revenue = re.search(r"\b(?:выручк\w*|revenues?|net sales)\b", query, re.I)
+    profit = re.search(
+        r"\b(?:прибыл\w*|profits?|net income|operating income|earnings)\b", query, re.I
+    )
+    if not (revenue and profit) and not re.search(
+        r"\b(?:квартал\w*|сравн\w*|динамик\w*|quarters?|q[1-4]|[1-4]q|compar\w*|trend\w*)\b",
+        query,
+        re.I,
+    ):
+        return []
+    labels = []
+    if profit:
+        if re.search(r"\b(?:операционн\w+ прибыл\w*|operating (?:income|profits?))\b", query, re.I):
+            labels.append(r"(?:операционная прибыль|operating (?:income|profit))")
+        elif re.search(
+            r"\b(?:скорректированн\w+ (?:чист\w+ )?прибыл\w*|adjusted (?:net )?(?:income|profit|earnings))\b",
+            query,
+            re.I,
+        ):
+            labels.append(
+                r"(?:скорректированная (?:чистая )?прибыль|adjusted (?:net )?(?:income|profit|earnings))"
+            )
+        else:
+            labels.append(r"(?:чистая прибыль|net (?:income|profit|earnings))")
+    if revenue:
+        labels.append(r"(?:выручка|revenues?|net sales)")
+    return [
+        rf"^[ \t]*{label}[ \t:/]+(?:\([^\n)]{{1,32}}\)[ \t]+)?[($€₽−+ -]*\d" for label in labels
+    ]
+
 
 def keywords(query: str) -> tuple[str, str]:
     terms = dict.fromkeys(
@@ -30,7 +65,12 @@ def keywords(query: str) -> tuple[str, str]:
 
 
 def rerank(
-    semantic: list[Evidence], lexical: list[Evidence], query: str, limit: int
+    semantic: list[Evidence],
+    lexical: list[Evidence],
+    query: str,
+    limit: int,
+    *,
+    diversify: bool = False,
 ) -> list[Evidence]:
     """Fuse independent ranks without treating text rank as a cosine similarity."""
     candidates = {hit.chunk_id: hit for hit in semantic + lexical}
@@ -51,6 +91,7 @@ def rerank(
 
     seen: set[tuple[UUID, int, str]] = set()
     pages: Counter[tuple[UUID, int]] = Counter()
+    reports: dict[UUID, Evidence] = {}
     primary: list[Evidence] = []
     deferred: list[Evidence] = []
     for hit in ordered:
@@ -60,6 +101,10 @@ def rerank(
             continue
         seen.add(key)
         pages[page] += 1
+        # Reserve one slot per qualifying report for statement comparisons.
+        if diversify and len(reports) < MAX_REPORTS and hit.document_id not in reports:
+            reports[hit.document_id] = hit
+            continue
         # Let other pages compete before accepting a third hit from one page.
         (primary if pages[page] <= 2 else deferred).append(hit)
-    return (primary + deferred)[:limit]
+    return (list(reports.values()) + primary + deferred)[:limit]

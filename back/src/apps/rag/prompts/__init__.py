@@ -18,6 +18,12 @@ to check continuity. Combine an adjacent heading and row only when their associa
 Cite both passages if both are needed. Never mix columns, periods, entities or unrelated tables.
 Preserve amount digits, signs, scale, decimal separators, units, currency, dates and qualifiers.
 For comparisons, give the reported values and describe the direction of change in words.
+Check every requested metric for each period. Prefer precise consolidated statement rows over
+rounded highlights. For quarterly results use the three-month columns ending in that quarter.
+Keep year-to-date amounts and year-over-year comparisons separate. If the question just says
+profit, report net profit and label it. Never substitute adjusted profit or a segment figure.
+Explain changes only from relevant disclosures and line items. Cite the rows and their headings.
+Write quarter names in words, and cite the evidence for each period.
 Avoid numbered lists, rounding and computed percentages. Only if the user requests an absolute
 change, you may show an exact subtraction as "later - earlier = change" with both numeric
 operands cited, in identical units for the same metric and entity. Use spaces around the minus.

@@ -2,6 +2,7 @@ from dataclasses import replace
 from uuid import UUID
 
 from sqlalchemy import Select, and_, case, delete, func, select, text, tuple_
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.apps.documents.models import Document, Status
@@ -92,6 +93,34 @@ class ChunkRepository:
             .limit(limit)
         )
         return semantic, [Evidence(*row) for row in await session.execute(ranked)]
+
+    async def statement_matches(
+        self,
+        session: AsyncSession,
+        vector: list[float],
+        documents: set[UUID],
+        row: str,
+        patterns: list[str],
+        years: set[str],
+    ) -> list[Evidence]:
+        """Find one supporting table per eligible report, preferring complete statements."""
+        passages = self._passages(vector)
+        coverage = [Chunk.text.regexp_match(pattern, flags="im") for pattern in patterns]
+        if years:
+            coverage.append(Chunk.text.regexp_match("|".join(sorted(years))))
+        ranked = (
+            passages.where(
+                Chunk.document_id.in_(documents), Chunk.text.regexp_match(row, flags="im")
+            )
+            .ext(distinct_on(Chunk.document_id))
+            .order_by(
+                Chunk.document_id,
+                and_(*coverage).desc(),
+                passages.selected_columns.similarity.desc(),
+                Chunk.id,
+            )
+        )
+        return [Evidence(*entry) for entry in await session.execute(ranked)]
 
     async def neighbors(
         self, session: AsyncSession, anchors: list[Evidence], vector: list[float]

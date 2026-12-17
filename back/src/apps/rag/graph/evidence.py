@@ -56,17 +56,22 @@ def estimate_tokens(serialized: str) -> int:
 
 
 def select_evidence(hits: list[Evidence], budget: int, previous: list[Evidence]) -> list[Evidence]:
-    """Pack whole passages. On a second pass give unseen matches first choice of space."""
+    """Pack whole passages, keeping statement context ahead of repeated general matches."""
     seen = {hit.chunk_id for hit in previous}
-    matches = [hit for hit in hits if not hit.neighbor]
+    matches = [hit for hit in hits if not hit.neighbor or hit.support_for is not None]
     if seen:
-        matches.sort(key=lambda hit: hit.chunk_id in seen)
+        # Keep statement rows and their headings together with the qualifying matches.
+        deferred = seen.difference(hit.support_for for hit in matches)
+        matches.sort(key=lambda hit: hit.support_for is None and hit.chunk_id in deferred)
 
     used = 2  # JSON array brackets
     selected: list[Evidence] = []
     included: set[UUID] = set()
-    for hit in matches + [h for h in hits if h.neighbor]:
-        if hit.neighbor and not any(
+    for hit in matches + [h for h in hits if h.neighbor and h.support_for is None]:
+        if hit.support_for is not None:
+            if hit.support_for not in included:
+                continue
+        elif hit.neighbor and not any(
             other.document_id == hit.document_id
             and not other.neighbor
             and abs(other.chunk_index - hit.chunk_index) == 1
@@ -76,8 +81,7 @@ def select_evidence(hits: list[Evidence], budget: int, previous: list[Evidence])
             continue
         if hit.chunk_id in included:
             continue
-        # Up to 100 matches and 12 neighbors. All label and document numbers
-        # fit in one three-digit group, independent of final reading order.
+        # All label and document numbers fit in one three-digit group.
         cost = estimate_tokens(encode(passage(hit, "source_1", 1))) + int(bool(selected))
         fits = used + cost <= budget
         event(
@@ -87,6 +91,7 @@ def select_evidence(hits: list[Evidence], budget: int, previous: list[Evidence])
             page=hit.page_start,
             chunk_index=hit.chunk_index,
             neighbor=hit.neighbor,
+            supporting=hit.support_for is not None,
             estimated_tokens=cost,
             selected=fits,
             expanded=bool(previous),
@@ -98,7 +103,8 @@ def select_evidence(hits: list[Evidence], budget: int, previous: list[Evidence])
 
     event(
         "rag.evidence.selected",
-        matches=len(matches),
+        matches=sum(hit.support_for is None for hit in matches),
+        supporting=sum(hit.support_for is not None for hit in selected),
         passages=len(selected),
         estimated_tokens=used,
         budget=budget,

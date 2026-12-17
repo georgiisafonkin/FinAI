@@ -13,3 +13,4 @@ class Evidence:
     score: float
     chunk_index: int = 0
     neighbor: bool = False
+    support_for: UUID | None = None

@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { LanguageProvider } from "./shared/language";
 import { Workspace } from "./app/Workspace";
 
 const client = new QueryClient({
@@ -8,7 +9,9 @@ const client = new QueryClient({
 export default function App() {
   return (
     <QueryClientProvider client={client}>
-      <Workspace />
+      <LanguageProvider>
+        <Workspace />
+      </LanguageProvider>
     </QueryClientProvider>
   );
 }

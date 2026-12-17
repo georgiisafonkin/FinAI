@@ -13,9 +13,14 @@
 }
 #preferences {
   width: 100%;
+  max-height: calc(100dvh - 80px);
+  overflow-y: auto;
   padding: 10px 6px;
 }
 
+.theme + .theme {
+  margin-top: 10px;
+}
 .theme {
   flex: none;
   min-width: 0;
@@ -42,6 +47,7 @@
 .theme button {
   flex: 1;
   font-size: 0.8rem;
+  flex-direction: column;
   gap: 4px;
   padding: 8px 4px;
 }

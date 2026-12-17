@@ -1,3 +1,4 @@
+import { useLanguage } from "../../shared/language";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useLayoutEffect, useState } from "react";
 
@@ -15,6 +16,7 @@ function preference(): Theme {
 }
 
 export function ThemeSetting() {
+  const { t } = useLanguage();
   const [theme, setTheme] = useState(preference);
   useLayoutEffect(() => {
     document.documentElement.style.colorScheme =
@@ -30,7 +32,7 @@ export function ThemeSetting() {
   }
   return (
     <fieldset className="theme">
-      <legend>Theme</legend>
+      <legend>{t("Theme")}</legend>
       <div>
         {(Object.keys(themes) as Theme[]).map((value) => {
           const Icon = themes[value];
@@ -41,7 +43,7 @@ export function ThemeSetting() {
               onClick={() => choose(value)}
             >
               <Icon size={16} />
-              {value}
+              {t(value)}
             </button>
           );
         })}

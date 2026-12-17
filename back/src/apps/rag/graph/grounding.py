@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal
 from uuid import UUID
 
 from src.apps.rag.graph.evidence import references
@@ -19,7 +20,16 @@ COLLECTION = re.compile(
     r"\b(receipts|invoices|purchases|across|every|all files|all documents|all reports|чек(?:и|ов|ам|ами|ах)|квитанци(?:й|ям|ями|ях)|покуп(?:ок|кам|ки|ках)|все[мх] документ\w*|все[мх] файл\w*)\b",
     re.I,
 )
-NUMBER = re.compile(r"(?<!\d)[−-]?\d+(?:[.,]\d+)*")
+# An ordinary space can separate two integer columns. Only join it before a decimal.
+NUMBER = re.compile(
+    r"(?<!\d)[−-]?"
+    r"(?:\d{1,3}(?: \d{3})+(?=[.,]\d)|\d{1,3}(?:[\u00a0\u202f]\d{3}(?!\d))+|\d+)"
+    r"(?:[.,]\d+)*"
+)
+AMOUNT = r"[−-]?\d{1,18}(?:[.,]\d{1,2})?"
+DIFFERENCE = re.compile(
+    rf"(?<![\d.,−-])(?<!\d )({AMOUNT}) +[−-] +({AMOUNT}) *= *({AMOUNT})(?!\d|[.,]\d)"
+)
 
 
 UNITS = [
@@ -63,8 +73,33 @@ def exhaustive(question: str) -> bool:
     return bool(TOTAL.search(question) and COLLECTION.search(question))
 
 
+def _figure(number: str) -> str:
+    """Compare equivalent spellings without rounding or changing the scale."""
+    number = "".join(number.split()).replace("−", "-")
+    parts = re.split(r"[.,]", number)
+    # Keep dates, compound numbers and ambiguous thousands separators literal.
+    if len(parts) != 2 or len(parts[1]) == 3:
+        return number
+    fraction = parts[1].rstrip("0")
+    return f"{parts[0]}.{fraction}" if fraction else parts[0]
+
+
 def _figures(text: str) -> set[str]:
-    return {number.replace("−", "-") for number in NUMBER.findall(text)}
+    return {_figure(number) for number in NUMBER.findall(text)}
+
+
+def _supported_figures(answer: str, text: str) -> bool:
+    reported = _figures(text)
+    # Only an explicit, exact change may introduce a new value at the result position.
+    start = 0
+    for match in DIFFERENCE.finditer(answer):
+        later, earlier, change = map(_figure, match.groups())
+        if not {later, earlier} <= reported or Decimal(later) - Decimal(earlier) != Decimal(change):
+            return False
+        if not _figures(answer[start : match.start()]) <= reported:
+            return False
+        start = match.end()
+    return _figures(answer[start:]) <= reported
 
 
 def validate(draft: Grounded, evidence: list[Evidence]) -> tuple[list[Citation], str | None]:
@@ -83,7 +118,7 @@ def validate(draft: Grounded, evidence: list[Evidence]) -> tuple[list[Citation],
         return [], "inline_chunk_id"
     if any(unit.search(draft.answer) and not unit.search(text) for unit in UNITS):
         return [], "unsupported_unit"
-    if not _figures(draft.answer).issubset(_figures(text)):
+    if not _supported_figures(draft.answer, text):
         return [], "unsupported_figure"
     groups: dict[UUID, set[int]] = {}
     names: dict[UUID, str] = {}

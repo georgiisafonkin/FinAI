@@ -22,7 +22,7 @@ class State(TypedDict, total=False):
     history: list[HistoryEntry]
     query: str
     vector: list[float]
-    retry: Literal["evidence", "citations"]
+    retry: Literal["evidence", "citations", "figures"]
     hits: list[Evidence]
     evidence: list[Evidence]
     response: Generation[Grounded]
@@ -153,6 +153,8 @@ class RagService:
         instructions = prompts.ANSWER + "\nAllowed chunk_ids: " + encode(labels)
         if retry == "citations":
             instructions += "\n" + prompts.CORRECT_CITATIONS
+        elif retry == "figures":
+            instructions += "\n" + prompts.CORRECT_FIGURES
         with stage("rag.generate", attempt=2 if retry else 1, retry_reason=retry) as stats:
             response = await self.generator.generate(instructions, data, answer_schema(labels))
             stats.update(input_tokens=response.input_tokens, output_tokens=response.output_tokens)
@@ -174,10 +176,14 @@ class RagService:
             citations=len(response.value.chunk_ids),
             allowed=len(state["evidence"]),
         )
-        # Evidence expansion and ID correction share one extra generation.
-        if not state.get("retry") and reason in {"unknown_chunk_id", "missing_chunk_ids"}:
-            event("rag.citations.retrying", reason=reason)
-            return State(retry="citations")
+        # All recovery paths share one extra generation.
+        if not state.get("retry"):
+            if reason in {"unknown_chunk_id", "missing_chunk_ids"}:
+                event("rag.citations.retrying", reason=reason)
+                return State(retry="citations")
+            if reason in {"unsupported_figure", "unsupported_unit"}:
+                event("rag.citations.retrying", reason=reason)
+                return State(retry="figures")
         if not sources:
             event(
                 "rag.abstained",

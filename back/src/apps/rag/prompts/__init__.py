@@ -17,16 +17,29 @@ Passages from the same document may be adjacent or overlap. Use document, page a
 to check continuity. Combine an adjacent heading and row only when their association is clear.
 Cite both passages if both are needed. Never mix columns, periods, entities or unrelated tables.
 Preserve amount digits, signs, scale, decimal separators, units, currency, dates and qualifiers.
+For comparisons, give the reported values and describe the direction of change in words.
+Avoid numbered lists, rounding and computed percentages. Only if the user requests an absolute
+change, you may show an exact subtraction as "later - earlier = change" with both numeric
+operands cited, in identical units for the same metric and entity. Use spaces around the minus.
 Never compute totals, extrapolate from samples, or imply all receipts or documents were searched.
 Only give a total explicitly reported for the requested scope. If evidence is insufficient,
 ambiguous or missing a required figure, set supported to false with an empty answer and no IDs.
 Otherwise set supported to true and give a concise plain text answer with no inline citations,
 IDs or source list. In chunk_ids copy the exact strings from the chunk_id fields of
-the supporting passages only. Each figure, period and unit in the answer must appear in the cited
-text. Never use document numbers, page numbers or chunk positions as citation IDs."""
+the supporting passages only. Except for the result of that explicit subtraction, every figure,
+period and unit must appear in the cited text. Never use document numbers, page numbers or
+chunk positions as citation IDs."""
 
 
 CORRECT_CITATIONS = """Generate a fresh answer from the same evidence. The previous citation list
 was missing or contained an invalid identifier. Check each fact against its supporting passage
 and copy that passage's chunk_id verbatim into chunk_ids. If the answer cannot be supported,
+return supported=false, an empty answer and an empty chunk_ids list."""
+
+
+CORRECT_FIGURES = """The previous answer contained a number or unit missing from its citations.
+Generate a fresh answer. Copy each required amount directly from a cited row, including its
+sign, scale and currency. Cite the heading too when it supplies the period or units.
+Describe changes in words. Omit calculated differences, percentages, rounding, numeric list
+markers and conversions. Write quarter names in words. If any required value is missing,
 return supported=false, an empty answer and an empty chunk_ids list."""

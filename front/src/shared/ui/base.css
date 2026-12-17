@@ -1,0 +1,161 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  font-family: "Inter Variable", sans-serif;
+  color-scheme: light dark;
+  --ink: light-dark(#121315, #f1f5f4);
+  --surface: light-dark(#fff, #14191d);
+  --sidebar: light-dark(#f4f6f9, #1c2328);
+  --soft: light-dark(#eaeef2, #293338);
+  --line: light-dark(#d6dce3, #414c53);
+  --border: light-dark(#86919e, #788990);
+  --muted: light-dark(#545d69, #b8c5cc);
+  --green: light-dark(#056b3d, #74edb0);
+  --mint: light-dark(#d6f6e4, #194634);
+  --error: light-dark(#a12532, #ffadaf);
+  color: var(--ink);
+  background: var(--surface);
+  --pad: clamp(16px, 1.6vw, 28px);
+  font-size: clamp(15px, 1.15vw, 19px);
+}
+body,
+h1,
+h2,
+p {
+  margin: 0;
+}
+button,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  background: none;
+  padding: 5px;
+  border-radius: 7px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+button:hover:enabled {
+  background: var(--soft);
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.58;
+}
+:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+svg {
+  flex: none;
+  stroke-width: 1.7;
+}
+
+.new,
+.primary {
+  background: #057743;
+  color: white;
+  border-radius: 9px;
+  font-weight: 600;
+  gap: 10px;
+  padding: 0.78em;
+  font-size: 1.14rem;
+}
+.new:hover:enabled,
+.primary:hover:enabled {
+  background: #005e36;
+}
+
+h2,
+.sectionHead {
+  font-size: 0.96rem;
+  color: var(--muted);
+}
+.sectionHead,
+.toolbar,
+header,
+.document,
+.citations,
+.card span {
+  display: flex;
+  align-items: center;
+}
+
+.truncate {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+small,
+p,
+.toolbar,
+.copy {
+  color: var(--muted);
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+small {
+  font-size: 0.76rem;
+}
+
+.delete {
+  flex: none;
+  color: var(--muted);
+  margin-left: auto;
+  padding: 8px;
+}
+.delete:hover:enabled {
+  color: var(--error);
+}
+
+button[aria-current="true"],
+.citations button[aria-pressed="true"] {
+  background: var(--mint);
+}
+
+h1,
+.sources h2,
+.welcome h2 {
+  color: var(--ink);
+  font-size: 1.62rem;
+  letter-spacing: -0.035em;
+}
+
+[role="alert"] {
+  color: var(--error);
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+  margin-bottom: 8px;
+}
+[role="alert"] button {
+  text-decoration: underline;
+}
+
+table {
+  border-collapse: collapse;
+  color: var(--ink);
+  background: var(--surface);
+}
+th,
+td {
+  padding: 0.55em;
+  border: 1px solid var(--border);
+}
+th {
+  background: var(--soft);
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

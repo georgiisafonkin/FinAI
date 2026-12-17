@@ -1,0 +1,9 @@
+@import "./shared/ui/base.css";
+@import "./app/workspace.css";
+@import "./shared/ui/menus.css";
+@import "./features/chats/chats.css";
+@import "./features/documents/documents.css";
+@import "./features/messages/messages.css";
+@import "./features/settings/settings.css";
+@import "./features/sources/sources.css";
+@import "./app/responsive.css";

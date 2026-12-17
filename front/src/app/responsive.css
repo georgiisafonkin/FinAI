@@ -1,0 +1,114 @@
+.drawerControl,
+.mobile,
+.backdrop {
+  display: none;
+}
+@media (max-width: 1049px) {
+  .workspace {
+    grid-template-columns: 272px minmax(0, 1fr);
+  }
+  .drawerControl {
+    display: inline-flex;
+    flex: none;
+  }
+  .sources {
+    display: none;
+  }
+  .expanded .sources {
+    display: flex;
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: min(90%, 390px);
+    z-index: 2;
+  }
+  .sources .scroll {
+    padding: 16px;
+  }
+  .expanded .backdrop,
+  .browsing .backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: #152c2340;
+    z-index: 1;
+    border-radius: 0;
+  }
+}
+@media (max-width: 740px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .library {
+    display: none;
+  }
+  .browsing .library {
+    display: flex;
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(95%, 310px);
+    z-index: 3;
+  }
+  .mobile {
+    display: flex;
+  }
+  h1 {
+    font-size: 1.28rem;
+  }
+  header {
+    gap: 6px;
+    padding: 0 10px;
+  }
+  article {
+    gap: 10px;
+  }
+  .actions {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .connection {
+    margin: 10px 10px 0;
+    padding: 8px;
+    gap: 6px;
+  }
+  .reply {
+    font-size: 1.05rem;
+  }
+  .documents {
+    padding: 10px;
+    width: min(370px, calc(100vw - 38px));
+  }
+  .composer {
+    margin: 8px;
+    padding: 10px;
+  }
+}
+@media (max-height: 650px) {
+  .welcome img {
+    display: none;
+  }
+  .welcome {
+    gap: 8px;
+  }
+  .welcome h2 {
+    font-size: 1.35rem;
+  }
+  .welcome button {
+    margin-top: 4px;
+    padding: 8px 12px;
+  }
+  .thread {
+    padding-block: 8px;
+  }
+}
+@media (max-height: 520px) {
+  .library {
+    overflow: auto;
+  }
+
+  .brand {
+    font-size: 1.4rem;
+  }
+  .new {
+    padding: 6px;
+  }
+}

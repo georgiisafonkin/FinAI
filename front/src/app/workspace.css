@@ -1,0 +1,51 @@
+.workspace {
+  display: grid;
+  height: 100dvh;
+  grid-template-columns: clamp(272px, 19.4vw, 360px) minmax(0, 1fr) 30.6vw;
+}
+aside,
+main,
+section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.sectionHead .upload,
+header button:last-child,
+.brand button,
+.send,
+.copy {
+  margin-left: auto;
+}
+.scroll,
+.thread {
+  overflow-y: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.document,
+.chatRow > button:first-child {
+  gap: 13px;
+  padding: 9px 6px;
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.connection {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: light-dark(#fff3f1, #381f24);
+  margin: 16px var(--pad) 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+.connection button {
+  flex: none;
+  margin-left: auto;
+  font-weight: 650;
+}

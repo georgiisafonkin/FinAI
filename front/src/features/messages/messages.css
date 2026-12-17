@@ -1,0 +1,139 @@
+.thread {
+  padding: var(--pad);
+  flex: 1;
+}
+.welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  text-align: center;
+  gap: 14px;
+}
+.welcome img {
+  width: 42px;
+  margin-bottom: 6px;
+}
+.welcome p {
+  font-size: 1rem;
+  max-width: 49ch;
+}
+.welcome button {
+  font-size: 0.96rem;
+  padding: 0.65em 1em;
+  margin-top: 8px;
+}
+.question,
+.reply {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.question {
+  margin: 0 0 2.2rem auto;
+  background: var(--soft);
+  width: fit-content;
+  max-width: 87%;
+  border-radius: 16px;
+  font-size: 1.08rem;
+  padding: 0.7em 1em;
+}
+article {
+  display: flex;
+  gap: 1em;
+  margin-bottom: 2.6rem;
+}
+article img {
+  width: 2.45rem;
+  height: 2.45rem;
+  background: var(--mint);
+  padding: 0.52rem;
+  border-radius: 10px;
+}
+.reply {
+  font-size: 1.18rem;
+  flex: 1;
+  min-width: 0;
+  padding-top: 0.18rem;
+}
+.citations {
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 1.5rem;
+  font-size: 0.85rem;
+}
+.citations button:not(.copy) {
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  white-space: normal;
+}
+.citations button[aria-pressed="true"] {
+  border-color: transparent;
+}
+.citations svg {
+  width: 20px;
+}
+.citations button[aria-pressed="true"] svg {
+  color: var(--green);
+}
+.composer {
+  margin: 12px var(--pad) var(--pad);
+  border: 1px solid var(--border);
+  padding: 14px;
+  border-radius: 17px;
+}
+.composer:focus-within {
+  border-color: var(--green);
+  box-shadow: 0 0 0 2px #067a4014;
+}
+textarea {
+  background: transparent;
+  border: 0;
+  resize: none;
+  width: 100%;
+  font-size: 1.12rem;
+  padding: 2px 4px;
+  outline: none !important;
+}
+.toolbar {
+  gap: 9px;
+}
+.send {
+  padding: 9px 12px;
+  background: #068349;
+}
+
+.sendError {
+  padding: 0 var(--pad);
+}
+
+textarea::placeholder {
+  color: var(--muted);
+}
+
+.actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.secondary,
+.suggestion {
+  border: 1px solid var(--line);
+  color: var(--green);
+  font-weight: 600;
+}
+.actions button:disabled {
+  opacity: 1;
+  background: var(--soft);
+  color: var(--muted);
+}
+.suggestion {
+  background: var(--mint);
+}
+#pdfFeedback {
+  padding: 6px 5px 0;
+  font-size: 0.83rem;
+}

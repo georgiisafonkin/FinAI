@@ -18,11 +18,8 @@ export function useWorkspace() {
   const [selection, setSelection] = useState<SourceSelection>();
 
   const client = useQueryClient();
-  const file = useRef<HTMLInputElement>(null);
   const library = useDocuments(
     chat?.id,
-    navigation.documents.open,
-    navigation.showDocuments,
     (id, error) => reconcileDeletion(client, id, error),
   );
   const { documents, indexing, deleteDocument } = library;
@@ -135,14 +132,9 @@ export function useWorkspace() {
     },
     sources: { history, loading: messages.isLoading, selection, onSelect: setSelection },
     sendError: unavailable ? null : ask.error,
-    composer: { ref: input, busy, naming, feedback: library.feedback },
+    composer: { ref: input, busy, naming },
     question: { canSend, onSend: sendQuestion },
-    welcome: {
-      uploadDisabled,
-      pickFile: () => file.current?.click(),
-      sample: library.sample,
-      uploadSample: library.uploadSample,
-    },
-    documents: { ...library.menu, file, disabled: uploadDisabled, unavailable },
+    welcome: { sample: library.sample },
+    documents: { ...library.panel, disabled: uploadDisabled, unavailable },
   };
 }

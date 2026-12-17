@@ -3,10 +3,7 @@ import { DuplicateDocument, RequestError } from "../../api/errors";
 export function describeUploadError(error: Error | null) {
   if (!error || error instanceof DuplicateDocument) return null;
   const code = error instanceof RequestError ? error.code : null;
-  const message = code === "UNSUPPORTED_FILE"
-    ? "Choose a valid PDF and try again."
-    : error.message;
-  return { code, message };
+  return { code, message: error.message };
 }
 
 export function failureAdvice(code: string | null) {

@@ -79,6 +79,9 @@ article img {
   color: var(--green);
 }
 .composer {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
   margin: 12px var(--pad) var(--pad);
   border: 1px solid var(--border);
   padding: 14px;
@@ -97,9 +100,6 @@ textarea {
   padding: 2px 4px;
   outline: none !important;
 }
-.toolbar {
-  gap: 9px;
-}
 .send {
   padding: 9px 12px;
   background: #068349;
@@ -113,27 +113,9 @@ textarea::placeholder {
   color: var(--muted);
 }
 
-.actions {
-  display: flex;
-  gap: 12px;
-  justify-content: center;
-  flex-wrap: wrap;
-}
-.secondary,
 .suggestion {
   border: 1px solid var(--line);
   color: var(--green);
   font-weight: 600;
-}
-.actions button:disabled {
-  opacity: 1;
-  background: var(--soft);
-  color: var(--muted);
-}
-.suggestion {
   background: var(--mint);
-}
-#pdfFeedback {
-  padding: 6px 5px 0;
-  font-size: 0.83rem;
 }

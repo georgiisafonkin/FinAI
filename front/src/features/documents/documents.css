@@ -1,44 +1,32 @@
-.documentMenu {
-  position: relative;
-}
-.indexingCount {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 7px;
-  border-radius: 999px;
-  background: var(--mint);
-  color: var(--green);
-  font-size: 0.85rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.indexingCount svg {
-  stroke-width: 2.5;
-}
-@media (prefers-reduced-motion: reduce) {
-  .indexingCount .spin {
-    animation: none;
-  }
-}
-@media (max-width: 380px) {
-  .documentMenu > button {
-    gap: 3px;
-    font-size: 0.88rem;
-  }
-}
-
 .documents {
-  width: min(370px, calc(100vw - 44px));
-  max-height: min(440px, 60dvh, calc(100dvh - 160px));
-  font-size: 0.96rem;
+  flex: 0 0 auto;
+  max-height: 38dvh;
+  margin-top: clamp(12px, 2.8vh, 30px);
+  font-size: 0.94rem;
+}
+.documents .sectionHead {
+  margin-bottom: 6px;
+}
+.documents .sectionHead h2 {
+  font-size: min(0.96rem, 16px);
 }
 .documents .sectionHead .upload {
   color: var(--green);
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: min(0.86rem, 14px);
 }
-
+.documents .sample {
+  align-self: flex-start;
+  color: var(--green);
+  font-size: 0.85rem;
+  margin-bottom: 6px;
+}
+.documents .scroll {
+  scrollbar-width: thin;
+}
+.documents .scroll > p {
+  padding: 4px;
+}
 .document {
   align-items: flex-start;
   gap: 8px;

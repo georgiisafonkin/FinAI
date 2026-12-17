@@ -61,10 +61,6 @@
   article {
     gap: 10px;
   }
-  .actions {
-    flex-direction: column;
-    gap: 4px;
-  }
   .connection {
     margin: 10px 10px 0;
     padding: 8px;
@@ -72,10 +68,6 @@
   }
   .reply {
     font-size: 1.05rem;
-  }
-  .documents {
-    padding: 10px;
-    width: min(370px, calc(100vw - 38px));
   }
   .composer {
     margin: 8px;
@@ -100,15 +92,26 @@
     padding-block: 8px;
   }
 }
-@media (max-height: 520px) {
-  .library {
-    overflow: auto;
-  }
-
+@media (max-height: 540px) {
   .brand {
     font-size: 1.4rem;
+    padding-block: 4px;
   }
   .new {
     padding: 6px;
+  }
+  .recent,
+  .documents {
+    margin-top: 6px;
+  }
+  .recent,
+  .settings {
+    padding-block: 4px;
+  }
+  .recent h2 {
+    margin-bottom: 4px;
+  }
+  .settings > button {
+    padding-block: 6px;
   }
 }

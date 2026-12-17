@@ -3,21 +3,17 @@ import { DuplicateDocument } from "../../api/errors";
 import { useDocumentRequests } from "./useDocumentRequests";
 import { describeUploadError } from "./documentErrors";
 import { useDocumentLinks } from "./useDocumentLinks";
-import { countDocuments, documentFeedback } from "./documentStatus";
 
 export function useDocuments(
   chatId: string | undefined,
-  open: boolean,
-  showDocuments: () => void,
   onDeleteSettled: (id: string, error: Error | null) => Promise<void>,
 ) {
   const links = useDocumentLinks(chatId);
   const { documents, indexing, deleteDocument, sampleId } = useDocumentRequests(
-    links, showDocuments, onDeleteSettled,
+    links, onDeleteSettled,
   );
   const items = documents.data?.filter((doc) => links.ids.has(doc.id));
   const docs = items ?? [];
-  const counts = countDocuments(docs);
   const sample = docs.find((doc) => doc.id === sampleId);
 
   useEffect(() => {
@@ -28,40 +24,29 @@ export function useDocuments(
   const duplicateId = indexing.error instanceof DuplicateDocument
     ? indexing.error.id
     : undefined;
-  useEffect(() => {
-    if (!open && duplicateId) indexing.reset();
-  }, [open, duplicateId, indexing.reset]);
-
-  const transfer = indexing.isPending
-    ? indexing.variables.type === "retry"
-      ? "Retrying indexing…"
-      : "Uploading PDF…"
-    : "";
   return {
     adoptDraft: links.adoptDraft,
     forgetChat: links.forgetChat,
     documents,
     indexing,
     deleteDocument,
-    feedback: documentFeedback(counts, transfer, documents.isLoading, documents.error),
     sample,
-    uploadSample: () => indexing.mutate({ type: "sample" }),
     busy: indexing.isPending || deleteDocument.isPending,
-    menu: {
+    panel: {
       items,
-      indexingCount: counts.pending + counts.processing,
+      showSample: !sample,
+      uploadSample: () => indexing.mutate({ type: "sample" }),
       duplicateId,
       status: {
         duplicateFound: !!duplicateId && docs.some((doc) => doc.id === duplicateId),
         loading: documents.isLoading,
         refreshing: documents.isFetching,
-        transferring: indexing.isPending,
+        transfer: indexing.isPending ? indexing.variables.type : undefined,
         error: documents.error,
         uploadError: describeUploadError(indexing.error),
         deleteError: deleteDocument.error,
       },
       indexed: indexing.isSuccess,
-      deleted: deleteDocument.isSuccess,
       refresh: () => documents.refetch(),
       upload: (file: File) => indexing.mutate({ type: "upload", file }),
       retry: (documentId: string) => indexing.mutate({ type: "retry", documentId }),

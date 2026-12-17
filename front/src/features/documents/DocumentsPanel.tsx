@@ -1,54 +1,54 @@
-import { useEffect, useRef, type RefObject } from "react";
-import { Plus, RefreshCw, X } from "lucide-react";
+import { useLanguage } from "../../shared/language";
+import { useEffect, useRef } from "react";
+import { Plus, RefreshCw, ReceiptText } from "lucide-react";
 import { DocumentList, type DocumentListProps } from "./DocumentList";
 
-export interface DocumentsPanelProps extends DocumentListProps {
-  file: RefObject<HTMLInputElement | null>;
-  open: boolean;
+interface Props extends DocumentListProps {
   indexed: boolean;
-  deleted: boolean;
   refresh: () => void;
-  dismissDocuments: () => void;
+  upload: (file: File) => void;
+  showSample: boolean;
+  uploadSample: () => void;
 }
 
 export function DocumentsPanel({
-  file, open, indexed, deleted, refresh, dismissDocuments, ...list
-}: DocumentsPanelProps) {
+  indexed, refresh, upload, showSample, uploadSample, ...list
+}: Props) {
+  const { t } = useLanguage();
   const { status, duplicateId, disabled } = list;
-  const documentsPanel = useRef<HTMLElement>(null);
+  const file = useRef<HTMLInputElement>(null);
   const duplicateRow = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
-  const { transferring, refreshing } = status;
+  const { transfer, refreshing, duplicateFound, deleteError } = status;
 
   useEffect(() => {
-    if (!open) return;
-    const target = duplicateRow.current ?? documentsPanel.current;
-    target?.focus({ preventScroll: true });
-    target?.scrollIntoView({ block: "nearest" });
-  }, [open, duplicateId, status.duplicateFound]);
+    if (duplicateId && duplicateFound) {
+      duplicateRow.current?.scrollIntoView({ block: "nearest" });
+    } else {
+      scroll.current?.scrollTo(0, 0);
+    }
+  }, [duplicateId, duplicateFound, indexed, transfer, deleteError]);
 
-  useEffect(() => {
-    if (transferring || deleted) documentsPanel.current?.focus();
-  }, [transferring, deleted]);
-
-  useEffect(() => {
-    if (indexed) scroll.current?.scrollTo(0, 0);
-  }, [indexed]);
-
-  if (!open) return null;
   return (
-    <section
-      id="documents"
-      aria-label="Documents"
-      ref={documentsPanel}
-      tabIndex={-1}
-      className="documents"
-    >
+    <section className="documents" aria-label={t("Documents")}>
+      <input
+        hidden
+        type="file"
+        accept=".pdf,application/pdf"
+        ref={file}
+        onChange={(event) => {
+          const chosen = event.target.files?.[0];
+          if (chosen) {
+            upload(chosen);
+          }
+          event.target.value = "";
+        }}
+      />
       <div className="sectionHead">
-        <h2>Documents</h2>
+        <h2>{t("Documents")}</h2>
         <button
           type="button"
-          title="Refresh documents"
+          title={t("Refresh documents")}
           onClick={refresh}
         >
           <RefreshCw
@@ -63,16 +63,15 @@ export function DocumentsPanel({
           onClick={() => file.current?.click()}
         >
           <Plus size={17} />
-          Upload PDF
-        </button>
-        <button
-          type="button"
-          aria-label="Close documents"
-          onClick={dismissDocuments}
-        >
-          <X size={17} />
+          {t("Upload PDF")}
         </button>
       </div>
+      {showSample && (
+        <button className="sample" disabled={disabled} onClick={uploadSample}>
+          <ReceiptText size={16} />
+          {t("Try a sample document")}
+        </button>
+      )}
       <div className="scroll" ref={scroll}>
         <DocumentList {...list} duplicateRow={duplicateRow} />
       </div>

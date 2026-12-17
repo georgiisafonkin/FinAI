@@ -1,3 +1,4 @@
+import { useLanguage } from "../../shared/language";
 import type { Ref } from "react";
 import type { DocumentView } from "../../api/types";
 import { ErrorDetails } from "../../shared/ui/ErrorDetails";
@@ -8,7 +9,7 @@ export interface DocumentListProps {
     duplicateFound: boolean;
     loading: boolean;
     refreshing: boolean;
-    transferring: boolean;
+    transfer?: "retry" | "sample" | "upload";
     error: Error | null;
     uploadError: { code: string | null; message: string } | null;
     deleteError: Error | null;
@@ -24,34 +25,38 @@ export interface DocumentListProps {
 export function DocumentList({
   status, unavailable, items, disabled, duplicateId, retry, remove, duplicateRow,
 }: DocumentListProps & { duplicateRow: Ref<HTMLDivElement> }) {
-  const { loading, refreshing, transferring, error, uploadError, deleteError } = status;
+  const { t, describe, errorText } = useLanguage();
+  const { loading, refreshing, transfer, error, uploadError, deleteError } = status;
   return (
     <>
-      {unavailable && <p>Cannot connect to FinAI.</p>}
+      {transfer && (
+        <p role="status">{transfer === "retry" ? t("Retrying indexing…") : t("Uploading PDF…")}</p>
+      )}
+      {unavailable && <p>{t("Cannot connect to FinAI.")}</p>}
       {!unavailable && uploadError && (
         <div role="alert">
-          {uploadError.message}
+          {describe(uploadError.message, uploadError.code)}
           <ErrorDetails code={uploadError.code} />
         </div>
       )}
       {duplicateId && !status.duplicateFound && (
         <p role="status">
           {refreshing
-            ? "Finding existing PDF…"
-            : "PDF already uploaded. Refresh Documents to check its status."}
+            ? t("Finding existing PDF…")
+            : t("PDF already uploaded. Refresh Documents to check its status.")}
         </p>
       )}
       {deleteError && (
-        <p role="alert">{deleteError.message}</p>
+        <p role="alert">{errorText(deleteError)}</p>
       )}
-      {loading && <p>Loading documents…</p>}
+      {loading && <p>{t("Loading documents…")}</p>}
       {!unavailable && error && (
-        <p role="alert">{error.message}</p>
+        <p role="alert">{errorText(error)}</p>
       )}
       {!unavailable &&
-        !transferring &&
+        !transfer &&
         items?.length === 0 && (
-          <p>No documents yet. Upload a searchable PDF to get started.</p>
+          <p>{t("No documents yet. Upload a searchable PDF to get started.")}</p>
         )}
       {items?.map((doc) => (
         <DocumentRow

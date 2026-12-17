@@ -1,3 +1,4 @@
+import { useLanguage } from "../../shared/language";
 import type { Ref } from "react";
 import { Trash2 } from "lucide-react";
 import type { DocumentView } from "../../api/types";
@@ -16,6 +17,7 @@ interface Props {
 }
 
 export function DocumentRow({ doc, duplicate, ref, disabled, onRetry, onDelete }: Props) {
+  const { t } = useLanguage();
   return (
     <div
       className={duplicate ? "document duplicate" : "document"}
@@ -25,20 +27,19 @@ export function DocumentRow({ doc, duplicate, ref, disabled, onRetry, onDelete }
       <PdfIcon />
       <div>
         {duplicate && (
-          <strong role="status">Already uploaded</strong>
+          <strong role="status">{t("Already uploaded")}</strong>
         )}
         <div title={doc.filename}>{doc.filename}</div>
-        <small className={doc.status}>
-          {doc.status !== "deleting" &&
-            doc.status !== "failed" &&
+        <small role="status" className={doc.status}>
+          {(doc.status === "pending" || doc.status === "processing") &&
             !duplicate &&
-            "Uploaded · "}
-          {progress[doc.status]}
+            t("Uploaded · ")}
+          {t(progress[doc.status])}
         </small>
         {doc.status === "failed" && (
           <div className="failure">
             <p>
-              PDF saved. {failureAdvice(doc.failure_code)}
+              {t("PDF saved.")} {t(failureAdvice(doc.failure_code))}
             </p>
             <ErrorDetails
               code={doc.failure_code}
@@ -49,7 +50,7 @@ export function DocumentRow({ doc, duplicate, ref, disabled, onRetry, onDelete }
               disabled={disabled}
               onClick={onRetry}
             >
-              Retry indexing
+              {t("Retry indexing")}
             </button>
           </div>
         )}
@@ -57,12 +58,12 @@ export function DocumentRow({ doc, duplicate, ref, disabled, onRetry, onDelete }
       <button
         type="button"
         className="delete"
-        aria-label={"Delete document " + doc.filename}
+        aria-label={t("Delete document ") + doc.filename}
         disabled={disabled || doc.status === "deleting"}
         onClick={() => {
           if (
             window.confirm(
-              `Delete “${doc.filename}” from all chats in this workspace? Earlier citations will be marked as deleted.`,
+              t("Delete “{name}” from all chats in this workspace? Earlier citations will be marked as deleted.", doc.filename),
             )
           )
             onDelete();

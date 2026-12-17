@@ -1,4 +1,5 @@
-import { useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
+import { useLanguage } from "../../shared/language";
+import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import { ArrowUp } from "lucide-react";
 
 export interface ComposerHandle {
@@ -12,13 +13,12 @@ interface Props {
   naming: boolean;
   canSend: (content: string) => boolean;
   onSend: (content: string) => void;
-  feedback: string;
-  children: ReactNode;
 }
 
 export function Composer({
-  ref, busy, naming, canSend, onSend, feedback, children,
+  ref, busy, naming, canSend, onSend,
 }: Props) {
+  const { t } = useLanguage();
   const [draft, setDraft] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
 
@@ -37,9 +37,8 @@ export function Composer({
     >
       <textarea
         ref={input}
-        aria-label="Question"
-        aria-describedby="pdfFeedback"
-        placeholder="Ask about your financial documents…"
+        aria-label={t("Question")}
+        placeholder={t("Ask about your financial documents…")}
         maxLength={4000}
         rows={2}
         value={busy ? "" : draft}
@@ -56,20 +55,14 @@ export function Composer({
           }
         }}
       />
-      <div className="toolbar">
-        {children}
-        <button
-          className="primary send"
-          type="submit"
-          aria-label="Send question"
-          disabled={!canSend(draft)}
-        >
-          <ArrowUp />
-        </button>
-      </div>
-      <p role="status" aria-atomic="true" id="pdfFeedback">
-        {feedback}
-      </p>
+      <button
+        className="primary send"
+        type="submit"
+        aria-label={t("Send question")}
+        disabled={!canSend(draft)}
+      >
+        <ArrowUp />
+      </button>
     </form>
   );
 }

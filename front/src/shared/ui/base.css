@@ -79,7 +79,6 @@ h2,
   color: var(--muted);
 }
 .sectionHead,
-.toolbar,
 header,
 .document,
 .citations,
@@ -95,7 +94,6 @@ header,
 }
 small,
 p,
-.toolbar,
 .copy {
   color: var(--muted);
   font-size: 0.86rem;

@@ -22,12 +22,11 @@ function trapTab(event: KeyboardEvent, panel?: HTMLElement | null) {
 }
 
 export function useWorkspaceNavigation() {
-  const documentsButton = useRef<HTMLButtonElement>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const drawerTrigger = useRef<HTMLButtonElement>(null);
   const closeWorkspace = useRef<HTMLButtonElement>(null);
   const [drawer, setDrawer] = useState<Drawer>();
-  const [menu, setMenu] = useState<"settings" | "documents">();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const menuRoot = useRef<HTMLDivElement>(null);
   const closeSources = useRef<HTMLButtonElement>(null);
   const sidebar = drawer === "library";
@@ -36,11 +35,6 @@ export function useWorkspaceNavigation() {
   useEffect(() => {
     if (sidebar) closeWorkspace.current?.focus();
   }, [sidebar]);
-
-  function dismissDocuments() {
-    setMenu(undefined);
-    documentsButton.current?.focus();
-  }
 
   function openDrawer(
     panel: Drawer,
@@ -58,7 +52,7 @@ export function useWorkspaceNavigation() {
 
   function reset() {
     setDrawer(undefined);
-    setMenu(undefined);
+    setSettingsOpen(false);
   }
 
   useEffect(() => {
@@ -74,10 +68,8 @@ export function useWorkspaceNavigation() {
 
   useEffect(() => {
     function outside(event: Event) {
-      if (!menu || menuRoot.current?.contains(event.target as Node)) return;
-      if (menu === "documents" && event.type === "pointerdown")
-        dismissDocuments();
-      else setMenu(undefined);
+      if (!settingsOpen || menuRoot.current?.contains(event.target as Node)) return;
+      setSettingsOpen(false);
     }
     function close(event: KeyboardEvent) {
       if (event.key === "Tab" && drawer) {
@@ -87,10 +79,9 @@ export function useWorkspaceNavigation() {
         trapTab(event, panel);
       }
       if (event.key !== "Escape") return;
-      if (menu === "documents") dismissDocuments();
-      else if (menu) {
+      if (settingsOpen) {
         settingsButton.current?.focus();
-        setMenu(undefined);
+        setSettingsOpen(false);
       } else dismissDrawer();
     }
     window.addEventListener("keydown", close);
@@ -101,7 +92,7 @@ export function useWorkspaceNavigation() {
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("focusin", outside);
     };
-  }, [menu, drawer]);
+  }, [settingsOpen, drawer]);
 
   function revealSource(trigger: HTMLButtonElement) {
     if (window.matchMedia(NARROW).matches) openDrawer("sources", trigger);
@@ -110,19 +101,11 @@ export function useWorkspaceNavigation() {
   return {
     drawer, sidebar, showingSources, openDrawer, dismissDrawer, revealSource,
     closeWorkspace, closeSources, reset,
-    showDocuments: () => setMenu("documents"),
     settings: {
-      open: menu === "settings",
+      open: settingsOpen,
       menuRoot,
       trigger: settingsButton,
-      toggle: () => setMenu(menu === "settings" ? undefined : "settings"),
-    },
-    documents: {
-      open: menu === "documents",
-      menuRoot,
-      documentsButton,
-      toggle: () => setMenu(menu === "documents" ? undefined : "documents"),
-      dismissDocuments,
+      toggle: () => setSettingsOpen(!settingsOpen),
     },
   };
 }

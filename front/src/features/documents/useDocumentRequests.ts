@@ -27,7 +27,6 @@ async function indexDocument(action: DocumentAction) {
 
 export function useDocumentRequests(
   links: ReturnType<typeof useDocumentLinks>,
-  showDocuments: () => void,
   onDeleteSettled: (id: string, error: Error | null) => Promise<void>,
 ) {
   const client = useQueryClient();
@@ -46,10 +45,7 @@ export function useDocumentRequests(
 
   const indexing = useMutation({
     mutationFn: indexDocument,
-    onMutate: () => {
-      showDocuments();
-      return links.attach;
-    },
+    onMutate: () => links.attach,
     onError: (error, item, attach) => {
       if (error instanceof DuplicateDocument) {
         attach?.(error.id);

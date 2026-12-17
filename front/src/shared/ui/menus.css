@@ -1,9 +1,7 @@
-.documentMenu > button[aria-expanded="true"],
 .settings > button[aria-expanded="true"] {
   background: var(--mint);
   color: var(--green);
 }
-.documents,
 #preferences {
   position: absolute;
   bottom: calc(100% + 8px);

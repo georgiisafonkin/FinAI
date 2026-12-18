@@ -7,8 +7,10 @@ from src.apps.rag.schemas import Answer, Citation, Grounded
 from src.apps.retrieval.schemas import Evidence
 
 FOLLOW_UP = re.compile(
-    r"\b(it|its|that|those|they|their|this|these|same|previous|prior|earlier|next|instead|last year|compare|change|"
-    r"его|её|ее|их|это\w*|том же|предыдущ\w+|прошл\w+|следующ\w+|тогда|также|изменил\w*|сравни\w*)\b"
+    r"\b(it|its|that|those|they|them|their|this|these|same|previous|prior|earlier|next|instead|"
+    r"last year|compare|change|each|more details|specific\w*|"
+    r"его|её|ее|их|них|ним|ними|эт\w+|так\w+|том же|предыдущ\w+|прошл\w+|следующ\w+|"
+    r"тогда|изменил\w*|сравни\w*|подробнее|конкретн\w*|указанн\w*|перечисленн\w*|кажд\w*)\b"
     r"|^(and|what about|how about|а|и|теперь)\b",
     re.I,
 )
@@ -47,7 +49,11 @@ UNITS = [
 
 
 def needs_context(question: str) -> bool:
-    return bool(FOLLOW_UP.search(question.strip()) or len(question.split()) <= 3)
+    # Even long questions can implicitly inherit the company or reporting period.
+    explicit_scope = re.search(r"\b(?:19|20)\d{2}\b|\.pdf\b", question, re.I)
+    return (
+        not explicit_scope or bool(FOLLOW_UP.search(question.strip())) or len(question.split()) <= 3
+    )
 
 
 def language(question: str) -> str:

@@ -15,6 +15,13 @@ from src.apps.retrieval.services import Retrieval
 from src.core.logging import event, stage
 from src.shared.providers import Generation, Generator
 
+HISTORY_NUMBER = re.compile(
+    r"(?P<period>\b(?:19|20)\d{2}\b|\b(?:q[1-4]|[1-4]q)(?:\d{2}|\d{4})?\b|"
+    r"\b[1-4](?:-й|-го)?(?=\s*кв(?:артал\w*)?\b)|\b(?:3|6|9|12)(?=\s+мес))"
+    r"|\d+(?:[.,]\d+)*",
+    re.I,
+)
+
 
 class State(TypedDict, total=False):
     workspace: UUID
@@ -99,11 +106,8 @@ class RagService:
         history = [
             {
                 "role": entry.role,
-                "content": re.sub(
-                    r"\b(?:19|20)\d{2}\b|\d[\d,.]*",
-                    lambda m: (
-                        m.group() if re.fullmatch(r"(?:19|20)\d{2}", m.group()) else "[number]"
-                    ),
+                "content": HISTORY_NUMBER.sub(
+                    lambda m: m["period"] or "[число]",
                     entry.content[:2000],
                 ),
             }

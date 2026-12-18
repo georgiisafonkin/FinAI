@@ -1,6 +1,6 @@
 # FinAI
 
-FinAI answers English and Russian questions about financial test PDFs. Upload a searchable PDF, wait for indexing, then ask a question in a named chat. Each answer includes the cited filenames and original page numbers. When the available evidence is insufficient, the assistant says so and returns an empty source list.
+FinAI answers English and Russian questions about financial test PDFs. Upload a searchable PDF, wait for indexing, then ask a question in a named chat. Each answer includes the cited filenames and original page numbers. A partial answer includes the supported facts, their sources and a note about missing information. When no relevant claim can be verified, the assistant says so and returns an empty source list.
 
 All chats share one document collection and keep independent histories. This local MVP has no authentication. Anyone with access can read conversations and delete documents. Use synthetic data only. By default, GigaChat embeds extracted text and search queries, resolves follow-ups and answers questions using selected passages.
 

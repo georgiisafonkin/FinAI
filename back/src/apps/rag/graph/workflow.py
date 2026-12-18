@@ -8,12 +8,20 @@ from langsmith import tracing_context
 
 from src.apps.rag import prompts
 from src.apps.rag.graph.evidence import encode, passages, references, select_evidence
-from src.apps.rag.graph.grounding import abstain, exhaustive, language, needs_context, validate
-from src.apps.rag.graph.interim import interim_claim
-from src.apps.rag.schemas import Answer, Grounded, HistoryEntry, Rewrite, answer_schema
+from src.apps.rag.graph.grounding import (
+    abstain,
+    exhaustive,
+    language,
+    merge_correction,
+    needs_context,
+    validate,
+)
+from src.apps.rag.graph.interim import interim_claims
+from src.apps.rag.schemas import Answer, Claim, Grounded, HistoryEntry, Rewrite, answer_schema
 from src.apps.retrieval.schemas import Evidence
 from src.apps.retrieval.services import Retrieval
 from src.core.logging import event, stage
+from src.shared.errors import ProviderError
 from src.shared.providers import Generation, Generator
 
 HISTORY_NUMBER = re.compile(
@@ -35,6 +43,8 @@ class State(TypedDict, total=False):
     new_evidence: bool
     evidence: list[Evidence]
     response: Generation[Grounded]
+    accepted: tuple[Claim, ...]
+    attempts: int
     result: Answer
 
 
@@ -65,7 +75,9 @@ class RagService:
         builder.add_edge("embed", "search")
         builder.add_edge("search", "select")
         builder.add_conditional_edges(
-            "select", lambda s: "generate" if s["evidence"] else "abstain", ["generate", "abstain"]
+            "select",
+            lambda s: "generate" if s["evidence"] else "abstain" if s["hits"] else "expand",
+            ["generate", "abstain", "expand"],
         )
         builder.add_conditional_edges(
             "generate",
@@ -76,8 +88,10 @@ class RagService:
         )
         builder.add_conditional_edges(
             "expand",
-            lambda s: "generate" if s["new_evidence"] else "validate",
-            ["generate", "validate"],
+            lambda s: (
+                "generate" if s["new_evidence"] else "validate" if "response" in s else "abstain"
+            ),
+            ["generate", "validate", "abstain"],
         )
         builder.add_conditional_edges(
             "validate", lambda s: END if "result" in s else "generate", [END, "generate"]
@@ -134,7 +148,7 @@ class RagService:
 
     async def expand(self, state: State) -> State:
         # Reuse the query vector, recheck readiness and never ask twice about the same evidence.
-        event("rag.search.expanding", reason="unsupported")
+        event("rag.search.expanding", reason="unsupported" if state["hits"] else "no_matches")
         hits = await self.retrieval.search(
             state["workspace"], state["vector"], state["query"], expanded=True
         )
@@ -146,14 +160,12 @@ class RagService:
         return State(hits=hits, evidence=evidence, new_evidence=changed, retry="evidence")
 
     async def generate(self, state: State) -> State:
-        data = encode(
-            {
-                "question": state["question"],
-                "language": language(state["question"]),
-                "search_query": state["query"],
-                "evidence": passages(state["evidence"]),
-            }
-        )
+        data = {
+            "question": state["question"],
+            "language": language(state["question"]),
+            "search_query": state["query"],
+            "evidence": passages(state["evidence"]),
+        }
         labels = tuple(references(state["evidence"]))
         retry = state.get("retry")
         instructions = prompts.ANSWER + "\n" + prompts.ALLOWED_IDS + ": " + encode(labels)
@@ -161,16 +173,35 @@ class RagService:
             instructions += "\n" + prompts.CORRECT_CITATIONS
         elif retry == "figures":
             instructions += "\n" + prompts.CORRECT_FIGURES
-        with stage("rag.generate", attempt=2 if retry else 1, retry_reason=retry) as stats:
-            response = await self.generator.generate(instructions, data, answer_schema(labels))
+        previous = state.get("response")
+        accepted = state.get("accepted", ())
+        if previous and accepted:
+            instructions += "\n" + prompts.REPAIR_PARTIAL
+            data["accepted"] = [c.text for c in accepted]
+            data["rejected"] = [c.text for c in previous.value.claims if c not in accepted]
+
+        attempt = state.get("attempts", 0) + 1
+        with stage("rag.generate", attempt=attempt, retry_reason=retry) as stats:
+            try:
+                response = await self.generator.generate(
+                    instructions, encode(data), answer_schema(labels)
+                )
+            except ProviderError:
+                if not previous or not accepted:
+                    raise
+                event("rag.correction.failed", reason="provider_error")
+                return State(response=previous, attempts=attempt)
             stats.update(input_tokens=response.input_tokens, output_tokens=response.output_tokens)
-            if previous := state.get("response"):
+            if previous:
                 response = replace(
                     response,
+                    value=merge_correction(previous.value, accepted, response.value)
+                    if accepted
+                    else response.value,
                     input_tokens=combined(previous.input_tokens, response.input_tokens),
                     output_tokens=combined(previous.output_tokens, response.output_tokens),
                 )
-            return State(response=response)
+            return State(response=response, attempts=attempt)
 
     async def validate_answer(self, state: State) -> State:
         response = state["response"]
@@ -186,31 +217,32 @@ class RagService:
             allowed=len(state["evidence"]),
         )
         # All recovery paths share one extra generation.
-        if checked.answer is None and not state.get("retry"):
+        if state["attempts"] == 1 and checked.rejected:
             if reason in {"unknown_chunk_id", "missing_chunk_ids"}:
                 event("rag.citations.retrying", reason=reason)
-                return State(retry="citations")
+                return State(retry="citations", accepted=checked.accepted)
             if reason in {"unsupported_figure", "unsupported_unit", "unsupported_scope"}:
                 event("rag.citations.retrying", reason=reason)
-                return State(retry="figures")
-        if checked.answer is None:
-            # Only use current evidence, and apply the same citation, unit and
-            # period checks as for a model-generated claim.
-            claim = interim_claim(
-                state["query"], state["evidence"], russian=language(state["question"]) == "Russian"
+                return State(retry="figures", accepted=checked.accepted)
+        # A table can still supply an omitted period. Recheck the combined
+        # answer against this generation's exact source IDs and units.
+        extra = interim_claims(
+            state["query"],
+            state["evidence"],
+            checked.accepted,
+            russian=language(state["question"]) == "Russian",
+        )
+        if extra:
+            completed = validate(
+                Grounded(claims=[*checked.accepted, *extra], missing=response.value.missing),
+                state["evidence"],
+                state["question"],
+                state["query"],
             )
-            if claim:
-                checked = validate(
-                    Grounded(claims=[claim], missing=["full_year"]),
-                    state["evidence"],
-                    state["question"],
-                    state["query"],
-                )
-                event(
-                    "rag.interim.checked",
-                    accepted=checked.answer is not None,
-                    reason=checked.reason,
-                )
+            recovered = len(completed.accepted) - len(checked.accepted)
+            event("rag.interim.checked", recovered=recovered, reason=completed.reason)
+            if recovered:
+                checked = completed
         if checked.answer is None:
             event("rag.abstained", reason=checked.reason)
         answer = checked.answer or abstain(state["question"])

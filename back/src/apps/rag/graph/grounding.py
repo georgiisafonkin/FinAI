@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from src.apps.rag.graph.evidence import references, table_headers
-from src.apps.rag.graph.figures import UNITS, supported_figures
+from src.apps.rag.graph.figures import UNITS, figures, supported_figures
 from src.apps.rag.graph.financial import (
     METRIC,
     YEAR,
@@ -103,6 +103,35 @@ class Validation:
     rejected: int
     reason: str | None
     partial: bool
+    accepted: tuple[Claim, ...] = ()
+
+
+def merge_correction(
+    original: Grounded, accepted: tuple[Claim, ...], correction: Grounded
+) -> Grounded:
+    """Keep verified claims even if the second pass omits or repeats them."""
+
+    def repeats(claim: Claim, prior: Claim) -> bool:
+        if claim.text.strip() == prior.text.strip():
+            return True
+        amounts = set(figures(claim.text, mark_percent=True)) - set(YEAR.findall(claim.text))
+        return (
+            bool(amounts)
+            and amounts <= set(figures(prior.text, mark_percent=True))
+            and set(YEAR.findall(claim.text)) <= set(YEAR.findall(prior.text))
+            and periods(claim.text) == periods(prior.text)
+            and claim.entity.casefold() == prior.entity.casefold()
+            and {m.lastgroup for m in METRIC.finditer(claim.text)}
+            == {m.lastgroup for m in METRIC.finditer(prior.text)}
+        )
+
+    additions = [c for c in correction.claims if not any(repeats(c, p) for p in accepted)]
+    if not additions:
+        return original
+    missing = list(dict.fromkeys(original.missing + correction.missing))
+    if len(accepted) + len(additions) < len(original.claims):
+        missing.append("other")
+    return Grounded(claims=[*accepted, *additions], missing=missing)
 
 
 def _with_headers(claim: Claim, cited: list[Evidence], evidence: list[Evidence]) -> list[Evidence]:
@@ -144,7 +173,7 @@ def validate(
 ) -> Validation:
     """Keep only independently supported statements and their own citations."""
     by_id = references(evidence)
-    accepted: dict[str, None] = {}
+    accepted: dict[str, Claim] = {}
     rejected: list[str] = []
     groups: dict[UUID, set[int]] = {}
     names: dict[UUID, str] = {}
@@ -157,7 +186,7 @@ def validate(
         if reason := _check(claim, cited):
             rejected.append(reason)
             continue
-        accepted[claim.text.strip()] = None
+        accepted[claim.text.strip()] = claim
         for chunk in cited:
             names[chunk.document_id] = chunk.filename
             groups.setdefault(chunk.document_id, set()).update(
@@ -166,7 +195,14 @@ def validate(
     if not accepted:
         return Validation(None, len(rejected), rejected[0] if rejected else "unsupported", False)
 
-    content = "\n\n".join(accepted)
+    statements = list(accepted)
+    # A corrected quarter may arrive after the year-to-date summary.
+    if "annual" in periods(query or question) and len(statements) > 1:
+        order = ("q1", "q2", "q3", "q4", "half", "nine", "annual")
+        headings = {text: periods(text) for text in statements}
+        if all(p and p[0] in order for p in headings.values()):
+            statements.sort(key=lambda text: order.index(headings[text][0]))
+    content = "\n\n".join(statements)
     gaps = coverage_gaps(query or question, content) or list(dict.fromkeys(draft.missing))
     if rejected and not gaps:
         gaps.append("other")
@@ -181,5 +217,9 @@ def validate(
         content += f"\n\n{notice} {details}"
     sources = [Citation(key, names[key], sorted(groups[key])) for key in sorted(groups)]
     return Validation(
-        Answer(content, sources), len(rejected), rejected[0] if rejected else None, bool(gaps)
+        Answer(content, sources),
+        len(rejected),
+        rejected[0] if rejected else None,
+        bool(gaps),
+        tuple(accepted.values()),
     )

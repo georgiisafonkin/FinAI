@@ -5,6 +5,7 @@ from uuid import UUID
 from src.apps.rag.graph.evidence import references, table_headers
 from src.apps.rag.graph.figures import UNITS, supported_figures
 from src.apps.rag.graph.financial import (
+    METRIC,
     YEAR,
     coverage_gaps,
     normalize_period_numbers,
@@ -22,6 +23,10 @@ FOLLOW_UP = re.compile(
     r"|^(and|what about|how about|а|и|теперь)\b",
     re.I,
 )
+NAMED_SUBJECT = re.compile(
+    r'[«"][\w -]+[»"]|(?<=\s)[А-ЯЁA-Z][а-яёa-z]{2,}\b|'
+    r"(?i:\b(?:компани\w*|групп\w*|company|group)\s+\w{3,})"
+)
 TOTAL = re.compile(
     r"\b(sum|add up|total\w*|altogether|combined|spend|spent|aggregate\w*|сумм\w*|итого|всего|потрат\w*|общ\w*|слож\w*)\b",
     re.I,
@@ -33,10 +38,13 @@ COLLECTION = re.compile(
 
 
 def needs_context(question: str) -> bool:
-    # Even long questions can implicitly inherit the company or reporting period.
-    explicit_scope = re.search(r"\b(?:19|20)\d{2}\b|\.pdf\b", question, re.I)
-    return (
-        not explicit_scope or bool(FOLLOW_UP.search(question.strip())) or len(question.split()) <= 3
+    if FOLLOW_UP.search(question.strip()) or len(question.split()) <= 3:
+        return True
+    if re.search(r"\.pdf\b", question, re.I):
+        return False
+    # A year or quarter alone says nothing about the subject of a follow-up.
+    return not (
+        YEAR.search(question) and METRIC.search(question) and NAMED_SUBJECT.search(question)
     )
 
 

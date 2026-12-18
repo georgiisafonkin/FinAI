@@ -2,9 +2,15 @@ import re
 from dataclasses import dataclass
 from uuid import UUID
 
-from src.apps.rag.graph.evidence import references
+from src.apps.rag.graph.evidence import references, table_headers
 from src.apps.rag.graph.figures import UNITS, supported_figures
-from src.apps.rag.graph.financial import coverage_gaps, supported_scope
+from src.apps.rag.graph.financial import (
+    YEAR,
+    coverage_gaps,
+    normalize_period_numbers,
+    periods,
+    supported_scope,
+)
 from src.apps.rag.schemas import Answer, Citation, Claim, Gap, Grounded
 from src.apps.retrieval.schemas import Evidence
 
@@ -91,6 +97,23 @@ class Validation:
     partial: bool
 
 
+def _with_headers(claim: Claim, cited: list[Evidence], evidence: list[Evidence]) -> list[Evidence]:
+    """Linked headings can supply column metadata, never a missing amount."""
+    original = "\n".join(chunk.text for chunk in cited)
+    result = cited.copy()
+    for row in cited:
+        headers = table_headers(row, evidence)
+        if not headers:
+            continue
+        heading = "\n".join(h.text for h in headers)
+        if not periods(heading) or not YEAR.search(heading + "\n" + row.text):
+            continue
+        normalized = normalize_period_numbers(claim.text, heading + "\n" + original)
+        if supported_figures(normalized, original + "\n" + "\n".join(YEAR.findall(heading))):
+            result.extend(h for h in headers if h not in result)
+    return result
+
+
 def _check(claim: Claim, cited: list[Evidence]) -> str | None:
     if not claim.text.strip() or "\x00" in claim.text:
         return "invalid_answer"
@@ -98,12 +121,10 @@ def _check(claim: Claim, cited: list[Evidence]) -> str | None:
         return "inline_chunk_id"
     if not claim.chunk_ids:
         return "missing_chunk_ids"
-    if len(cited) != len(set(claim.chunk_ids)):
-        return "unknown_chunk_id"
     text = "\n".join(chunk.text for chunk in cited)
     if any(unit.search(claim.text) and not unit.search(text) for unit in UNITS):
         return "unsupported_unit"
-    if not supported_figures(claim.text, text):
+    if not supported_figures(normalize_period_numbers(claim.text, text), text):
         return "unsupported_figure"
     if not supported_scope(claim, cited):
         return "unsupported_scope"
@@ -120,7 +141,11 @@ def validate(
     groups: dict[UUID, set[int]] = {}
     names: dict[UUID, str] = {}
     for claim in draft.claims:
-        cited = [by_id[key] for key in dict.fromkeys(claim.chunk_ids) if key in by_id]
+        if any(key not in by_id for key in claim.chunk_ids):
+            rejected.append("unknown_chunk_id")
+            continue
+        cited = [by_id[key] for key in dict.fromkeys(claim.chunk_ids)]
+        cited = _with_headers(claim, cited, evidence)
         if reason := _check(claim, cited):
             rejected.append(reason)
             continue

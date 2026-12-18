@@ -23,9 +23,9 @@ PERIOD = re.compile(
     r"|\b(?P<q4>(?:четв[её]рт\w*|fourth|IV|4-?й?) (?:квартал\w*|quarter)|Q4|4Q)"
     r"|\b(?P<quarter>(?:три|тр[её]х|three|3) (?:месяц\w*|months))"
     r"|\b(?P<half>полугод\w*|(?:шест\w*|six|6) (?:месяц\w*|months)|first half)"
-    r"|\b(?P<nine>(?:девят\w*|nine|9) (?:месяц\w*|months))"
-    r"|\b(?P<annual>за (?:весь |полный )?\d{4} г(?:од)?\b|за (?:весь |полный )?год\b|"
-    r"годов\w* итог|full[- ]year|for (?:the year )?\d{4}\b|year ended|(?:12|twelve|двенадцать) (?:месяц\w*|months))",
+    r"|\b(?P<nine>(?:девят\w*|nine|9) (?:месяц\w*|months)|(?:три|three|3) (?:квартала|quarters))"
+    r"|\b(?P<annual>(?:за|в) (?:весь |полный )?\d{4} г(?:од|оду)?\b|за (?:весь |полный )?год\b|"
+    r"годов\w* итог|full[- ]year|(?:for|in) (?:the year )?\d{4}\b|year ended|(?:12|twelve|двенадцать) (?:месяц\w*|months))",
     re.I,
 )
 ENDS = ("март|march", "июн|june", "сентябр|september", "декабр|december")
@@ -46,6 +46,15 @@ def periods(text: str) -> list[str]:
         if period:
             result.append(period)
     return result
+
+
+def normalize_period_numbers(text: str, source: str) -> str:
+    """A duration such as nine months can be written in words in a table header."""
+    available = set(periods(source))
+    return PERIOD.sub(
+        lambda m: " " if m.lastgroup in available and not YEAR.search(m.group()) else m.group(),
+        text,
+    )
 
 
 def coverage_gaps(query: str, content: str) -> list[Gap]:
@@ -104,6 +113,9 @@ def _row_values(line: str, years: list[str], headings: list[str], claim: str) ->
     ):
         requested_years.add(str(int(max(requested_years)) - 1))
     requested_periods = set(periods(claim))
+    if len(set(headings)) > 1 and not requested_periods:
+        # A year alone cannot identify the quarter or the year-to-date column.
+        return set()
     allowed = set(values) - set(cells)
     for i, (year, value) in enumerate(zip(years, cells, strict=True)):
         if requested_years and year not in requested_years:

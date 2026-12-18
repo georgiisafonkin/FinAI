@@ -30,6 +30,25 @@ def passage(chunk: Evidence, label: str, document: int) -> dict[str, str | int]:
     }
 
 
+def table_headers(row: Evidence, evidence: list[Evidence]) -> list[Evidence]:
+    """Only attach selected headers explicitly linked to this row by retrieval."""
+    before = {
+        hit.chunk_index: hit
+        for hit in evidence
+        if hit.neighbor
+        and hit.support_for == row.chunk_id
+        and hit.document_id == row.document_id
+        and hit.page_start == row.page_start
+    }
+    headers: list[Evidence] = []
+    for offset in (1, 2):
+        hit = before.get(row.chunk_index - offset)
+        if hit is None:
+            break
+        headers.insert(0, hit)
+    return headers
+
+
 def passages(evidence: list[Evidence]) -> list[dict[str, str | int]]:
     documents: dict[UUID, int] = {}
     return [

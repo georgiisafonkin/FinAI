@@ -22,15 +22,32 @@ COLLECTION = re.compile(
     r"\b(receipts|invoices|purchases|across|every|all files|all documents|all reports|чек(?:и|ов|ам|ами|ах)|квитанци(?:й|ям|ями|ях)|покуп(?:ок|кам|ки|ках)|все[мх] документ\w*|все[мх] файл\w*)\b",
     re.I,
 )
-# An ordinary space can separate two integer columns. Only join it before a decimal.
-NUMBER = re.compile(
-    r"(?<!\d)[−-]?"
-    r"(?:\d{1,3}(?: \d{3})+(?=[.,]\d)|\d{1,3}(?:[\u00a0\u202f]\d{3}(?!\d))+|\d+)"
-    r"(?:[.,]\d+)*"
+# Horizontal spaces only. Never combine amounts from consecutive PDF rows.
+SPACE = r"[ \u00a0\u2009\u202f]"
+MINUS = r"(?:[-−﹣－‒–]|—(?=\d))"
+SIGN = rf"(?:{MINUS}|\+|\b(?:минус|minus|negative|плюс|plus)\b)"
+# Avoid merging adjacent integer columns such as "125 320". A decimal
+# suffix, a narrow/nonbreaking space or repeated groups disambiguate them.
+MAGNITUDE = re.compile(
+    r"\d{1,3}(?:,\d{3})+\.\d+|\d{1,3}(?:\.\d{3})+,\d+"
+    r"|\d{1,3}(?:(?:,\d{3}){2,}|(?:\.\d{3}){2,})(?!\d|[.,]\d)"
+    rf"|\d{{1,3}}(?:{SPACE}\d{{3}})+[.,]\d+"
+    r"|\d{1,3}(?:[\u00a0\u2009\u202f]\d{3})+(?!\d)"
+    r"|\d{1,3}(?: \d{3}){2,}(?!\d)|\d{1,2} \d{3}(?!\d)"
+    r"|\d+(?:[.,]\d+)*"
 )
-AMOUNT = r"[−-]?\d{1,18}(?:[.,]\d{1,2})?"
+CURRENCY = r"(?:[$€₽]|руб\.?|рублей|рубля|рубль|RUB|USD|EUR)"
+SIGNED = rf"(?:{SIGN}{SPACE}*)?(?:{CURRENCY}{SPACE}*)?(?:{MAGNITUDE.pattern})"
+NUMBER = re.compile(
+    rf"\({SPACE}*{SIGNED}{SPACE}*(?:(?:млн|млрд|тыс|million|billion)\.?{SPACE}*)?"
+    rf"(?:{CURRENCY}|%)?{SPACE}*\)"
+    rf"|(?<!\d)(?:{SIGNED})",
+    re.I,
+)
+OPERAND = r"\d{1,18}(?:[.,]\d{1,2})?"
+AMOUNT = rf"(?:\({OPERAND}\)|(?:{SIGN} *)?{OPERAND})"
 DIFFERENCE = re.compile(
-    rf"(?<![\d.,−-])(?<!\d )({AMOUNT}) +[−-] +({AMOUNT}) *= *({AMOUNT})(?!\d|[.,]\d)"
+    rf"(?<![\d.,−+(-])(?<!\d )({AMOUNT}) +[−-] +({AMOUNT}) *= *({AMOUNT})(?!\d|[.,]\d)", re.I
 )
 
 
@@ -80,18 +97,30 @@ def exhaustive(question: str) -> bool:
 
 
 def _figure(number: str) -> str:
-    """Compare equivalent spellings without rounding or changing the scale."""
-    number = "".join(number.split()).replace("−", "-")
-    parts = re.split(r"[.,]", number)
-    # Keep dates, compound numbers and ambiguous thousands separators literal.
-    if len(parts) != 2 or len(parts[1]) == 3:
+    """Canonicalize one signed amount without rounding or converting units."""
+    match = MAGNITUDE.search(number)
+    if not match:
         return number
-    fraction = parts[1].rstrip("0")
-    return f"{parts[0]}.{fraction}" if fraction else parts[0]
+    sign = number[: match.start()]
+    negative = "(" in sign or re.search(r"[-−﹣－‒–—]|минус|minus|negative", sign, re.I)
+    digits = "".join(match.group().split())
+    if "," in digits and "." in digits:
+        group = "," if digits.rfind(".") > digits.rfind(",") else "."
+        digits = digits.replace(group, "")
+    elif re.fullmatch(r"\d{1,3}(?:[.,]\d{3}){2,}", digits):
+        digits = re.sub(r"[.,]", "", digits)
+    # Keep compound dates and ambiguous single thousands separators literal.
+    if not re.fullmatch(r"\d+(?:[.,]\d+)?", digits) or re.search(r"[.,]\d{3}$", digits):
+        return ("-" if negative else "") + digits
+    value = Decimal(digits.replace(",", "."))
+    canonical = format(value, "f")
+    if "." in canonical:
+        canonical = canonical.rstrip("0").rstrip(".")
+    return ("-" if negative and value else "") + canonical
 
 
 def _figures(text: str) -> set[str]:
-    return {_figure(number) for number in NUMBER.findall(text)}
+    return {_figure(match.group()) for match in NUMBER.finditer(text)}
 
 
 def _supported_figures(answer: str, text: str) -> bool:

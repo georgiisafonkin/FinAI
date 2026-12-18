@@ -32,18 +32,17 @@ DIFFERENCE = re.compile(
 )
 
 
-UNITS = [
-    re.compile(pattern, re.I)
-    for pattern in (
-        r"\b(?:RUB|RUR|rubles?|roubles?|руб\w*)\b|₽",
-        r"\b(?:USD|dollars?|доллар\w*)\b|\$",
-        r"\b(?:EUR|euros?|евро)\b|€",
-        r"\b(?:thousands?|тыс|тысяч\w*)\b",
-        r"\b(?:millions?|mln|млн|миллион\w*)\b",
-        r"\b(?:billions?|bln|млрд|миллиард\w*)\b",
-        r"\b(?:percent|процент\w*)\b|%",
-    )
-]
+CURRENCIES = {
+    re.compile(r"\b(?:RUB|RUR|rubles?|roubles?|руб\w*)\b|₽", re.I): ("рублей", "RUB"),
+    re.compile(r"\b(?:USD|dollars?|доллар\w*)\b|\$", re.I): ("долларов", "USD"),
+    re.compile(r"\b(?:EUR|euros?|евро)\b|€", re.I): ("евро", "EUR"),
+}
+SCALES = {
+    re.compile(r"\b(?:thousands?|тыс|тысяч\w*)\b", re.I): ("тыс.", "thousand"),
+    re.compile(r"\b(?:millions?|mln|млн|миллион\w*)\b", re.I): ("млн", "million"),
+    re.compile(r"\b(?:billions?|bln|млрд|миллиард\w*)\b", re.I): ("млрд", "billion"),
+}
+UNITS = [*CURRENCIES, *SCALES, re.compile(r"\b(?:percent|процент\w*)\b|%", re.I)]
 
 
 def _figure(number: str) -> str:

@@ -9,6 +9,7 @@ from langsmith import tracing_context
 from src.apps.rag import prompts
 from src.apps.rag.graph.evidence import encode, passages, references, select_evidence
 from src.apps.rag.graph.grounding import abstain, exhaustive, language, needs_context, validate
+from src.apps.rag.graph.interim import interim_claim
 from src.apps.rag.schemas import Answer, Grounded, HistoryEntry, Rewrite, answer_schema
 from src.apps.retrieval.schemas import Evidence
 from src.apps.retrieval.services import Retrieval
@@ -31,6 +32,7 @@ class State(TypedDict, total=False):
     vector: list[float]
     retry: Literal["evidence", "citations", "figures"]
     hits: list[Evidence]
+    new_evidence: bool
     evidence: list[Evidence]
     response: Generation[Grounded]
     result: Answer
@@ -74,7 +76,7 @@ class RagService:
         )
         builder.add_conditional_edges(
             "expand",
-            lambda s: "generate" if s["evidence"] else "validate",
+            lambda s: "generate" if s["new_evidence"] else "validate",
             ["generate", "validate"],
         )
         builder.add_conditional_edges(
@@ -138,10 +140,10 @@ class RagService:
         )
         evidence = select_evidence(hits, self.budget, state["evidence"])
         previous = {hit.chunk_id for hit in state["evidence"]}
-        if not any(hit.chunk_id not in previous for hit in evidence):
+        changed = any(hit.chunk_id not in previous for hit in evidence)
+        if not changed:
             event("rag.generate.skipped", reason="no_new_evidence")
-            evidence = []
-        return State(hits=hits, evidence=evidence, retry="evidence")
+        return State(hits=hits, evidence=evidence, new_evidence=changed, retry="evidence")
 
     async def generate(self, state: State) -> State:
         data = encode(
@@ -192,7 +194,25 @@ class RagService:
                 event("rag.citations.retrying", reason=reason)
                 return State(retry="figures")
         if checked.answer is None:
-            event("rag.abstained", reason=reason)
+            # Only use current evidence, and apply the same citation, unit and
+            # period checks as for a model-generated claim.
+            claim = interim_claim(
+                state["query"], state["evidence"], russian=language(state["question"]) == "Russian"
+            )
+            if claim:
+                checked = validate(
+                    Grounded(claims=[claim], missing=["full_year"]),
+                    state["evidence"],
+                    state["question"],
+                    state["query"],
+                )
+                event(
+                    "rag.interim.checked",
+                    accepted=checked.answer is not None,
+                    reason=checked.reason,
+                )
+        if checked.answer is None:
+            event("rag.abstained", reason=checked.reason)
         answer = checked.answer or abstain(state["question"])
         return State(
             result=replace(

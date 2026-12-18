@@ -1,7 +1,7 @@
 from dataclasses import replace
 from uuid import UUID
 
-from sqlalchemy import Select, and_, case, delete, func, select, text, tuple_
+from sqlalchemy import Select, and_, case, delete, func, or_, select, text, tuple_
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -69,15 +69,21 @@ class ChunkRepository:
         )
 
     async def candidates(
-        self, session: AsyncSession, vector: list[float], query: str, threshold: float, limit: int
+        self,
+        session: AsyncSession,
+        vector: list[float],
+        query: str,
+        threshold: float,
+        limit: int,
+        *,
+        expanded: bool = False,
     ) -> tuple[list[Evidence], list[Evidence]]:
         passages = self._passages(vector)
         score = passages.selected_columns.similarity
-        base = passages.where(score >= threshold)
-        nearest = base.order_by(score.desc(), Chunk.id).limit(limit)
+        nearest = passages.where(score >= threshold).order_by(score.desc(), Chunk.id).limit(limit)
         semantic = [Evidence(*row) for row in await session.execute(nearest)]
         russian, english = keywords(query)
-        if not semantic or not (russian or english):
+        if not (russian or english):
             return semantic, []
 
         terms = [
@@ -86,9 +92,25 @@ class ChunkRepository:
             if words
         ]
         tsquery = terms[0] if len(terms) == 1 else terms[0].op("||")(terms[1])
-        # Rank keyword matches over the entire eligible corpus.
+        # An independent lexical match must cover the entire query. On the
+        # wider pass, require only topic words. Keep explicit years in both.
+        focused = keywords(query, focused=True)
+        eligible = score >= threshold
+        if any(focused):
+            required = focused if expanded else (russian, english)
+            matches = [
+                KEYWORDS.bool_op("@@")(func.to_tsquery(config, words.replace(" | ", " & ")))
+                for config, words in zip(("russian", "english"), required, strict=True)
+                if words
+            ]
+            years = set(YEAR.findall(query))
+            if years:
+                matches.append(
+                    KEYWORDS.bool_op("@@")(func.to_tsquery("simple", " | ".join(sorted(years))))
+                )
+            eligible = or_(eligible, and_(*matches))
         ranked = (
-            base.where(KEYWORDS.bool_op("@@")(tsquery))
+            passages.where(eligible, KEYWORDS.bool_op("@@")(tsquery))
             .order_by(func.ts_rank(KEYWORDS, tsquery).desc(), score.desc(), Chunk.id)
             .limit(limit)
         )

@@ -13,6 +13,14 @@ FILLER = frozenset(
     "какой какая какие какое каков какова каковы сколько покажи укажи назови "
     "документе отчете отчёте год году года годах".split()
 )
+GENERIC = re.compile(
+    r"за|на|по|об|от|во|до|из|со|ли|of|in|to|on|is|it|at|by|an|or|"
+    r"что|как|происход\w*|произош\w*|измен\w*|составил\w*|был\w*|расскаж\w*|привед\w*|"
+    r"подробн\w*|анализ\w*|динамик\w*|компани\w*|групп\w*|квартал\w*|месяц\w*|"
+    r"перв\w*|втор\w*|трет\w*|четв[её]рт\w*|период\w*|полугод\w*|прошл\w*|предыдущ\w*|"
+    r"happened|change\w*|company|group|first|second|third|fourth|quarters?|months?|period|"
+    r"the|was|were|for|and|[1-4]q|q[1-4]"
+)
 
 MAX_REPORTS = 4
 SEGMENT_TABLE = r"^[ \t]*(?:(?:скорректированный (?:показатель )?|adjusted )?EBITDA|выручка|revenues?)[ \t]*:?[ \t]*\n[^\n]*[0-9]"
@@ -56,13 +64,18 @@ def statement_patterns(query: str) -> list[str]:
     return patterns
 
 
-def keywords(query: str) -> tuple[str, str]:
+def keywords(query: str, *, focused: bool = False) -> tuple[str, str]:
     terms = dict.fromkeys(
         token
         for token in WORD.findall(query.casefold())
         if 2 <= len(token) <= 64 and token not in FILLER
     )
-    words = [token for token in terms if not token.isdecimal()][:16]
+    words = [token for token in terms if not token.isdecimal()]
+    if focused:
+        # A match below the cosine threshold needs an actual topic. A year,
+        # quarter or request verb alone must never bring back arbitrary reports.
+        words = [w for w in words if not GENERIC.fullmatch(w)]
+    words = words[:16]
     # A year alone matches nearly every table. Use it for ranking within matches.
     return (
         " | ".join(word for word in words if CYRILLIC.search(word)),

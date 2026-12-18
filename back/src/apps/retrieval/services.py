@@ -122,7 +122,7 @@ class Retrieval:
         ) as stats:
             async with self.sessions() as session:
                 semantic, lexical = await repository.candidates(
-                    session, vector, query, self.threshold, 2 * limit
+                    session, vector, query, self.threshold, 2 * limit, expanded=expanded
                 )
                 anchors = rerank(semantic, lexical, query, limit, diversify=bool(patterns))
                 neighbor_limit = 6 if expanded else 3
@@ -139,6 +139,7 @@ class Retrieval:
             stats.update(
                 semantic=len(semantic),
                 lexical=len(lexical),
+                lexical_only=sum(hit.score < self.threshold for hit in lexical),
                 matches=len(anchors),
                 neighbors=sum(hit.neighbor for hit in hits),
             )

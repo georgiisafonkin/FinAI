@@ -1,9 +1,11 @@
 import re
-from decimal import Decimal
+from dataclasses import dataclass
 from uuid import UUID
 
 from src.apps.rag.graph.evidence import references
-from src.apps.rag.schemas import Answer, Citation, Grounded
+from src.apps.rag.graph.figures import UNITS, supported_figures
+from src.apps.rag.graph.financial import coverage_gaps, supported_scope
+from src.apps.rag.schemas import Answer, Citation, Claim, Gap, Grounded
 from src.apps.retrieval.schemas import Evidence
 
 FOLLOW_UP = re.compile(
@@ -22,47 +24,6 @@ COLLECTION = re.compile(
     r"\b(receipts|invoices|purchases|across|every|all files|all documents|all reports|чек(?:и|ов|ам|ами|ах)|квитанци(?:й|ям|ями|ях)|покуп(?:ок|кам|ки|ках)|все[мх] документ\w*|все[мх] файл\w*)\b",
     re.I,
 )
-# Horizontal spaces only. Never combine amounts from consecutive PDF rows.
-SPACE = r"[ \u00a0\u2009\u202f]"
-MINUS = r"(?:[-−﹣－‒–]|—(?=\d))"
-SIGN = rf"(?:{MINUS}|\+|\b(?:минус|minus|negative|плюс|plus)\b)"
-# Avoid merging adjacent integer columns such as "125 320". A decimal
-# suffix, a narrow/nonbreaking space or repeated groups disambiguate them.
-MAGNITUDE = re.compile(
-    r"\d{1,3}(?:,\d{3})+\.\d+|\d{1,3}(?:\.\d{3})+,\d+"
-    r"|\d{1,3}(?:(?:,\d{3}){2,}|(?:\.\d{3}){2,})(?!\d|[.,]\d)"
-    rf"|\d{{1,3}}(?:{SPACE}\d{{3}})+[.,]\d+"
-    r"|\d{1,3}(?:[\u00a0\u2009\u202f]\d{3})+(?!\d)"
-    r"|\d{1,3}(?: \d{3}){2,}(?!\d)|\d{1,2} \d{3}(?!\d)"
-    r"|\d+(?:[.,]\d+)*"
-)
-CURRENCY = r"(?:[$€₽]|руб\.?|рублей|рубля|рубль|RUB|USD|EUR)"
-SIGNED = rf"(?:{SIGN}{SPACE}*)?(?:{CURRENCY}{SPACE}*)?(?:{MAGNITUDE.pattern})"
-NUMBER = re.compile(
-    rf"\({SPACE}*{SIGNED}{SPACE}*(?:(?:млн|млрд|тыс|million|billion)\.?{SPACE}*)?"
-    rf"(?:{CURRENCY}|%)?{SPACE}*\)"
-    rf"|(?<!\d)(?:{SIGNED})",
-    re.I,
-)
-OPERAND = r"\d{1,18}(?:[.,]\d{1,2})?"
-AMOUNT = rf"(?:\({OPERAND}\)|(?:{SIGN} *)?{OPERAND})"
-DIFFERENCE = re.compile(
-    rf"(?<![\d.,−+(-])(?<!\d )({AMOUNT}) +[−-] +({AMOUNT}) *= *({AMOUNT})(?!\d|[.,]\d)", re.I
-)
-
-
-UNITS = [
-    re.compile(pattern, re.I)
-    for pattern in (
-        r"\b(?:RUB|RUR|rubles?|roubles?|руб\w*)\b|₽",
-        r"\b(?:USD|dollars?|доллар\w*)\b|\$",
-        r"\b(?:EUR|euros?|евро)\b|€",
-        r"\b(?:thousands?|тыс|тысяч\w*)\b",
-        r"\b(?:millions?|mln|млн|миллион\w*)\b",
-        r"\b(?:billions?|bln|млрд|миллиард\w*)\b",
-        r"\b(?:percent|процент\w*)\b|%",
-    )
-]
 
 
 def needs_context(question: str) -> bool:
@@ -96,70 +57,96 @@ def exhaustive(question: str) -> bool:
     return bool(TOTAL.search(question) and COLLECTION.search(question))
 
 
-def _figure(number: str) -> str:
-    """Canonicalize one signed amount without rounding or converting units."""
-    match = MAGNITUDE.search(number)
-    if not match:
-        return number
-    sign = number[: match.start()]
-    negative = "(" in sign or re.search(r"[-−﹣－‒–—]|минус|minus|negative", sign, re.I)
-    digits = "".join(match.group().split())
-    if "," in digits and "." in digits:
-        group = "," if digits.rfind(".") > digits.rfind(",") else "."
-        digits = digits.replace(group, "")
-    elif re.fullmatch(r"\d{1,3}(?:[.,]\d{3}){2,}", digits):
-        digits = re.sub(r"[.,]", "", digits)
-    # Keep compound dates and ambiguous single thousands separators literal.
-    if not re.fullmatch(r"\d+(?:[.,]\d+)?", digits) or re.search(r"[.,]\d{3}$", digits):
-        return ("-" if negative else "") + digits
-    value = Decimal(digits.replace(",", "."))
-    canonical = format(value, "f")
-    if "." in canonical:
-        canonical = canonical.rstrip("0").rstrip(".")
-    return ("-" if negative and value else "") + canonical
+GAP_MESSAGES: dict[Gap, tuple[str, str]] = {
+    "period": ("Не все запрошенные периоды подтверждены.", "Some requested periods are missing."),
+    "full_year": (
+        "Нет подтверждённого итога за полный год.",
+        "The full-year result is unconfirmed.",
+    ),
+    "metric": (
+        "Не удалось подтвердить запрошенный показатель.",
+        "The requested metric is unconfirmed.",
+    ),
+    "breakdown": (
+        "Не хватает разбивки по отдельным продуктам или сегментам.",
+        "The product or segment breakdown is incomplete.",
+    ),
+    "cause": (
+        "Причины изменения раскрыты не полностью.",
+        "The reasons for the change are only partly documented.",
+    ),
+    "comparison": (
+        "Для сравнения не хватает сопоставимых показателей.",
+        "Comparable figures are missing.",
+    ),
+    "other": ("Часть сведений не удалось подтвердить.", "Some details could not be verified."),
+}
 
 
-def _figures(text: str) -> set[str]:
-    return {_figure(match.group()) for match in NUMBER.finditer(text)}
+@dataclass(frozen=True)
+class Validation:
+    answer: Answer | None
+    rejected: int
+    reason: str | None
+    partial: bool
 
 
-def _supported_figures(answer: str, text: str) -> bool:
-    reported = _figures(text)
-    # Only an explicit, exact change may introduce a new value at the result position.
-    start = 0
-    for match in DIFFERENCE.finditer(answer):
-        later, earlier, change = map(_figure, match.groups())
-        if not {later, earlier} <= reported or Decimal(later) - Decimal(earlier) != Decimal(change):
-            return False
-        if not _figures(answer[start : match.start()]) <= reported:
-            return False
-        start = match.end()
-    return _figures(answer[start:]) <= reported
-
-
-def validate(draft: Grounded, evidence: list[Evidence]) -> tuple[list[Citation], str | None]:
-    by_id = references(evidence)
-    if not draft.supported:
-        return [], "unsupported"
-    if not draft.answer.strip() or "\x00" in draft.answer:
-        return [], "invalid_answer"
-    if not draft.chunk_ids:
-        return [], "missing_chunk_ids"
-    if any(key not in by_id for key in draft.chunk_ids):
-        return [], "unknown_chunk_id"
-    cited = [by_id[key] for key in dict.fromkeys(draft.chunk_ids)]
+def _check(claim: Claim, cited: list[Evidence]) -> str | None:
+    if not claim.text.strip() or "\x00" in claim.text:
+        return "invalid_answer"
+    if re.search(r"\bsource_\d+\b", claim.text, re.I):
+        return "inline_chunk_id"
+    if not claim.chunk_ids:
+        return "missing_chunk_ids"
+    if len(cited) != len(set(claim.chunk_ids)):
+        return "unknown_chunk_id"
     text = "\n".join(chunk.text for chunk in cited)
-    if re.search(r"\bsource_\d+\b", draft.answer, re.I):
-        return [], "inline_chunk_id"
-    if any(unit.search(draft.answer) and not unit.search(text) for unit in UNITS):
-        return [], "unsupported_unit"
-    if not _supported_figures(draft.answer, text):
-        return [], "unsupported_figure"
+    if any(unit.search(claim.text) and not unit.search(text) for unit in UNITS):
+        return "unsupported_unit"
+    if not supported_figures(claim.text, text):
+        return "unsupported_figure"
+    if not supported_scope(claim, cited):
+        return "unsupported_scope"
+    return None
+
+
+def validate(
+    draft: Grounded, evidence: list[Evidence], question: str, query: str = ""
+) -> Validation:
+    """Keep only independently supported statements and their own citations."""
+    by_id = references(evidence)
+    accepted: dict[str, None] = {}
+    rejected: list[str] = []
     groups: dict[UUID, set[int]] = {}
     names: dict[UUID, str] = {}
-    for chunk in cited:
-        names[chunk.document_id] = chunk.filename
-        groups.setdefault(chunk.document_id, set()).update(
-            range(chunk.page_start, chunk.page_end + 1)
+    for claim in draft.claims:
+        cited = [by_id[key] for key in dict.fromkeys(claim.chunk_ids) if key in by_id]
+        if reason := _check(claim, cited):
+            rejected.append(reason)
+            continue
+        accepted[claim.text.strip()] = None
+        for chunk in cited:
+            names[chunk.document_id] = chunk.filename
+            groups.setdefault(chunk.document_id, set()).update(
+                range(chunk.page_start, chunk.page_end + 1)
+            )
+    if not accepted:
+        return Validation(None, len(rejected), rejected[0] if rejected else "unsupported", False)
+
+    content = "\n\n".join(accepted)
+    gaps = coverage_gaps(query or question, content) or list(dict.fromkeys(draft.missing))
+    if rejected and not gaps:
+        gaps.append("other")
+    if gaps:
+        russian = language(question) == "Russian"
+        notice = (
+            "Для более точного ответа не хватило данных."
+            if russian
+            else "There was not enough information for a more precise answer."
         )
-    return [Citation(key, names[key], sorted(groups[key])) for key in sorted(groups)], None
+        details = " ".join(GAP_MESSAGES[gap][0 if russian else 1] for gap in gaps)
+        content += f"\n\n{notice} {details}"
+    sources = [Citation(key, names[key], sorted(groups[key])) for key in sorted(groups)]
+    return Validation(
+        Answer(content, sources), len(rejected), rejected[0] if rejected else None, bool(gaps)
+    )

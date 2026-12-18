@@ -1,9 +1,9 @@
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, WithJsonSchema
 
 
 class HistoryEntry(BaseModel):
@@ -15,10 +15,18 @@ class Rewrite(BaseModel):
     query: str = Field(min_length=1, max_length=4000)
 
 
-class Grounded(BaseModel):
-    supported: bool
-    answer: str
+Gap = Literal["period", "full_year", "metric", "breakdown", "cause", "comparison", "other"]
+
+
+class Claim(BaseModel):
+    text: str
+    entity: str
     chunk_ids: list[str]
+
+
+class Grounded(BaseModel):
+    claims: list[Claim]
+    missing: list[Gap]
 
 
 @lru_cache(maxsize=32)
@@ -27,11 +35,11 @@ def answer_schema(labels: tuple[str, ...]) -> type[Grounded]:
 
     # Keep local parsing as list[str] so a provider ignoring the enum reaches
     # citation validation and can be corrected instead of becoming a 502.
+    item = Claim.model_json_schema()
+    item["properties"]["chunk_ids"]["items"]["enum"] = list(labels)
+
     class CitedAnswer(Grounded):
-        chunk_ids: list[str] = Field(
-            description="Exact chunk_id values from supporting passages. Empty if unsupported.",
-            json_schema_extra={"items": {"type": "string", "enum": list(labels)}},
-        )
+        claims: Annotated[list[Claim], WithJsonSchema({"type": "array", "items": item})]
 
     return CitedAnswer
 

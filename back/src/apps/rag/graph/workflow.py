@@ -68,7 +68,7 @@ class RagService:
         builder.add_conditional_edges(
             "generate",
             lambda s: (
-                "expand" if not s["response"].value.supported and not s.get("retry") else "validate"
+                "expand" if not s["response"].value.claims and not s.get("retry") else "validate"
             ),
             ["expand", "validate"],
         )
@@ -154,7 +154,7 @@ class RagService:
         )
         labels = tuple(references(state["evidence"]))
         retry = state.get("retry")
-        instructions = prompts.ANSWER + "\nAllowed chunk_ids: " + encode(labels)
+        instructions = prompts.ANSWER + "\n" + prompts.ALLOWED_IDS + ": " + encode(labels)
         if retry == "citations":
             instructions += "\n" + prompts.CORRECT_CITATIONS
         elif retry == "figures":
@@ -172,32 +172,28 @@ class RagService:
 
     async def validate_answer(self, state: State) -> State:
         response = state["response"]
-        sources, reason = validate(response.value, state["evidence"])
+        checked = validate(response.value, state["evidence"], state["question"], state["query"])
+        reason = checked.reason
         event(
             "rag.citations.checked",
-            sources=len(sources),
+            sources=len(checked.answer.sources) if checked.answer else 0,
+            rejected=checked.rejected,
+            partial=checked.partial,
             reason=reason,
-            citations=len(response.value.chunk_ids),
+            citations=sum(len(claim.chunk_ids) for claim in response.value.claims),
             allowed=len(state["evidence"]),
         )
         # All recovery paths share one extra generation.
-        if not state.get("retry"):
+        if checked.answer is None and not state.get("retry"):
             if reason in {"unknown_chunk_id", "missing_chunk_ids"}:
                 event("rag.citations.retrying", reason=reason)
                 return State(retry="citations")
-            if reason in {"unsupported_figure", "unsupported_unit"}:
+            if reason in {"unsupported_figure", "unsupported_unit", "unsupported_scope"}:
                 event("rag.citations.retrying", reason=reason)
                 return State(retry="figures")
-        if not sources:
-            event(
-                "rag.abstained",
-                reason="invalid_citations" if response.value.supported else "unsupported",
-            )
-        answer = (
-            Answer(response.value.answer.strip(), sources)
-            if sources
-            else abstain(state["question"])
-        )
+        if checked.answer is None:
+            event("rag.abstained", reason=reason)
+        answer = checked.answer or abstain(state["question"])
         return State(
             result=replace(
                 answer,

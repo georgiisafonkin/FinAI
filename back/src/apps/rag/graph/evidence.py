@@ -64,6 +64,13 @@ def select_evidence(hits: list[Evidence], budget: int, previous: list[Evidence])
         deferred = seen.difference(hit.support_for for hit in matches)
         matches.sort(key=lambda hit: hit.support_for is None and hit.chunk_id in deferred)
 
+    # Reserve room for a statement's headings before admitting the row.
+    # All label and document numbers fit in one three-digit group.
+    costs = {h.chunk_id: estimate_tokens(encode(passage(h, "source_1", 1))) for h in hits}
+    headers: dict[UUID, list[UUID]] = {}
+    for h in matches:
+        if h.neighbor and h.support_for is not None:
+            headers.setdefault(h.support_for, []).append(h.chunk_id)
     used = 2  # JSON array brackets
     selected: list[Evidence] = []
     included: set[UUID] = set()
@@ -81,9 +88,11 @@ def select_evidence(hits: list[Evidence], budget: int, previous: list[Evidence])
             continue
         if hit.chunk_id in included:
             continue
-        # All label and document numbers fit in one three-digit group.
-        cost = estimate_tokens(encode(passage(hit, "source_1", 1))) + int(bool(selected))
-        fits = used + cost <= budget
+        cost = costs[hit.chunk_id] + int(bool(selected))
+        reserved = sum(
+            costs[key] + 1 for key in headers.get(hit.chunk_id, []) if key not in included
+        )
+        fits = used + cost + reserved <= budget
         event(
             "rag.evidence.candidate",
             level=logging.DEBUG,

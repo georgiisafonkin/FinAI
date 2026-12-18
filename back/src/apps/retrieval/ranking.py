@@ -15,39 +15,45 @@ FILLER = frozenset(
 )
 
 MAX_REPORTS = 4
+SEGMENT_TABLE = r"^[ \t]*(?:(?:скорректированный (?:показатель )?|adjusted )?EBITDA|выручка|revenues?)[ \t]*:?[ \t]*\n[^\n]*[0-9]"
 
 
 def statement_patterns(query: str) -> list[str]:
-    """Split a comparison into fixed bilingual row searches within matched reports."""
-    revenue = re.search(r"\b(?:выручк\w*|revenues?|net sales)\b", query, re.I)
-    profit = re.search(
-        r"\b(?:прибыл\w*|profits?|net income|operating income|earnings)\b", query, re.I
-    )
-    if not (revenue and profit) and not re.search(
-        r"\b(?:квартал\w*|сравн\w*|динамик\w*|quarters?|q[1-4]|[1-4]q|compar\w*|trend\w*)\b",
-        query,
-        re.I,
-    ):
-        return []
+    """Find financial rows even when the question has no comparison keyword."""
     labels = []
-    if profit:
-        if re.search(r"\b(?:операционн\w+ прибыл\w*|operating (?:income|profits?))\b", query, re.I):
+    if re.search(r"\b(?:прибыл\w*|profits?|(?:net|operating) income|earnings)\b", query, re.I):
+        if re.search(r"операционн\w+ прибыл|operating (?:income|profit)", query, re.I):
             labels.append(r"(?:операционная прибыль|operating (?:income|profit))")
-        elif re.search(
-            r"\b(?:скорректированн\w+ (?:чист\w+ )?прибыл\w*|adjusted (?:net )?(?:income|profit|earnings))\b",
+        if re.search(
+            r"скорректированн\w+ (?:чист\w+ )?прибыл|adjusted (?:net )?(?:income|profit|earnings)",
             query,
             re.I,
         ):
             labels.append(
                 r"(?:скорректированная (?:чистая )?прибыль|adjusted (?:net )?(?:income|profit|earnings))"
             )
-        else:
+        if not labels or re.search(
+            r"(?<!скорректированная )\bчистая прибыль|(?<!adjusted )\bnet (?:income|profit)",
+            query,
+            re.I,
+        ):
             labels.append(r"(?:чистая прибыль|net (?:income|profit|earnings))")
-    if revenue:
+    if re.search(r"\b(?:выручк\w*|revenues?|net sales)\b", query, re.I):
         labels.append(r"(?:выручка|revenues?|net sales)")
-    return [
-        rf"^[ \t]*{label}[ \t:/]+(?:\([^\n)]{{1,32}}\)[ \t]+)?[($€₽−+ -]*\d" for label in labels
+    if re.search(r"\bEBITDA\b", query, re.I):
+        labels.append(r"(?:(?:скорректированный (?:показатель )?|adjusted )?EBITDA)")
+    patterns = [
+        rf"^[ \t]*{label}[ \t:/]+(?:\([^\n)]{{1,32}}\)[ \t]+)?[($€₽−+ –-]*\d" for label in labels
     ]
+    # A segment table uses the business name as row label and the metric as
+    # a separate heading. Fetch it alongside any consolidated results.
+    if re.search(
+        r"\b(?:сервис\w*|сегмент\w*|продукт\w*|направлени\w*|services?|segments?|products?)\b",
+        query,
+        re.I,
+    ) and (labels or re.search(r"показател|квартал|metrics?|quarters?", query, re.I)):
+        patterns.append(SEGMENT_TABLE)
+    return patterns
 
 
 def keywords(query: str) -> tuple[str, str]:

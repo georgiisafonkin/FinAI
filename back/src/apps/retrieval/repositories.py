@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.apps.documents.models import Document, Status
 from src.apps.retrieval.models import KEYWORDS, Chunk, Space
-from src.apps.retrieval.ranking import keywords
+from src.apps.retrieval.ranking import SEGMENT_TABLE, YEAR, keywords
 from src.apps.retrieval.schemas import Evidence
 
 
@@ -101,13 +101,29 @@ class ChunkRepository:
         documents: set[UUID],
         row: str,
         patterns: list[str],
-        years: set[str],
+        query: str,
     ) -> list[Evidence]:
         """Find one supporting table per eligible report, preferring complete statements."""
         passages = self._passages(vector)
-        coverage = [Chunk.text.regexp_match(pattern, flags="im") for pattern in patterns]
-        if years:
-            coverage.append(Chunk.text.regexp_match("|".join(sorted(years))))
+        coverage = [
+            Chunk.text.regexp_match(pattern, flags="im")
+            for pattern in patterns
+            if pattern != SEGMENT_TABLE or row == SEGMENT_TABLE
+        ]
+        years = sorted(set(YEAR.findall(query)), reverse=True)[:2]
+        # Years often live in the header above segment rows. Rank the business
+        # labels before the year so a table from a different segment cannot win on dates alone.
+        segment_ranks = [
+            func.ts_rank(KEYWORDS, func.to_tsquery(language, terms)).desc()
+            for language, terms in zip(("russian", "english"), keywords(query), strict=True)
+            if row == SEGMENT_TABLE and terms
+        ]
+        # A statement of profit or loss usually contains both rows. Prefer it
+        # over a reconciliation that starts from the same net income figure.
+        statement = and_(
+            Chunk.text.regexp_match(r"^(?:выручка|revenues?|net sales)[ \t]+\d", flags="im"),
+            Chunk.text.regexp_match(r"^(?:чистая прибыль|net (?:income|profit))", flags="im"),
+        )
         ranked = (
             passages.where(
                 Chunk.document_id.in_(documents), Chunk.text.regexp_match(row, flags="im")
@@ -115,7 +131,14 @@ class ChunkRepository:
             .ext(distinct_on(Chunk.document_id))
             .order_by(
                 Chunk.document_id,
+                *segment_ranks,
+                *[Chunk.text.regexp_match(year).desc() for year in years],
                 and_(*coverage).desc(),
+                statement.desc(),
+                Chunk.text.regexp_match(
+                    r"^(?:процентные расходы|interest expense|operating expenses|операционные расходы)",
+                    flags="im",
+                ).desc(),
                 passages.selected_columns.similarity.desc(),
                 Chunk.id,
             )
@@ -123,14 +146,19 @@ class ChunkRepository:
         return [Evidence(*entry) for entry in await session.execute(ranked)]
 
     async def neighbors(
-        self, session: AsyncSession, anchors: list[Evidence], vector: list[float]
+        self,
+        session: AsyncSession,
+        anchors: list[Evidence],
+        vector: list[float],
+        *,
+        headers: bool = False,
     ) -> list[Evidence]:
-        # Only immediate predecessors and successors in the same document. Never
-        # jump over blank pages or expose text from incompatible or deleted rows.
+        # A table can have one chunk for dates and another for column years.
+        offsets = (-1, -2) if headers else (-1, 1)
         positions = {
             (hit.document_id, hit.chunk_index + delta)
             for hit in anchors
-            for delta in (-1, 1)
+            for delta in offsets
             if hit.chunk_index + delta >= 0
         }
         if not positions:
@@ -142,10 +170,11 @@ class ChunkRepository:
             (row.document_id, row.chunk_index): replace(Evidence(*row), neighbor=True)
             for row in await session.execute(query)
         }
+        page_limit = 0 if headers else 1
         neighbors: list[Evidence] = []
         for hit in anchors:
-            for delta in (-1, 1):
+            for delta in offsets:
                 key = (hit.document_id, hit.chunk_index + delta)
-                if key in found and abs(found[key].page_start - hit.page_start) <= 1:
+                if key in found and abs(found[key].page_start - hit.page_start) <= page_limit:
                     neighbors.append(found.pop(key))
         return neighbors

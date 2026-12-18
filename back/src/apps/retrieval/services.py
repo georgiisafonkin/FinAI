@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.apps.retrieval.extraction import Extractor, Passage
 from src.apps.retrieval.models import Chunk, Space
-from src.apps.retrieval.ranking import MAX_REPORTS, YEAR, rerank, statement_patterns
+from src.apps.retrieval.ranking import MAX_REPORTS, rerank, statement_patterns
 from src.apps.retrieval.repositories import ChunkRepository
 from src.apps.retrieval.schemas import Evidence
 from src.core.config import Settings
@@ -18,6 +18,17 @@ from src.core.logging import event, stage
 from src.infrastructure.database.base import Sessions
 from src.shared.errors import AppError
 from src.shared.providers import Embedder
+
+
+def has_period_header(text: str) -> bool:
+    return bool(
+        re.search(
+            r"\b(?:(?:три|шесть|девять|3|6|9) месяц\w*|(?:three|six|nine|3|6|9) months|"
+            r"за год,? заверш|year ended|as of)\b",
+            text,
+            re.I,
+        )
+    )
 
 
 class Retrieval:
@@ -60,45 +71,37 @@ class Retrieval:
         reports: dict[UUID, Evidence] = {}
         for hit in anchors[:MAX_REPORTS]:
             reports.setdefault(hit.document_id, hit)
-        years = set(YEAR.findall(query))
         tables: dict[UUID, list[Evidence]] = {doc: [] for doc in reports}
-        for hit in anchors:
-            if hit.document_id not in tables or tables[hit.document_id]:
-                continue
-            if years and not years.intersection(YEAR.findall(hit.text)):
-                continue
-            if all(re.search(pattern, hit.text, re.I | re.M) for pattern in patterns):
-                tables[hit.document_id].append(hit)
-
-        # A single query per missing metric covers all reports with that gap.
+        # Search across reports for each metric even when the ordinary search
+        # found a partial row. That row may lack dates or cover a different period.
         missing_count = 0
         for pattern in patterns:
-            missing = {
-                doc
-                for doc, entries in tables.items()
-                if not any(re.search(pattern, entry.text, re.I | re.M) for entry in entries)
-            }
-            if missing:
-                rows = await repository.statement_matches(
-                    session, vector, missing, pattern, patterns, years
-                )
-                missing_count += len(missing) - len(rows)
-                for row in rows:
+            rows = await repository.statement_matches(
+                session, vector, set(reports), pattern, patterns, query
+            )
+            missing_count += len(reports) - len(rows)
+            for row in rows:
+                if row not in tables[row.document_id]:
                     tables[row.document_id].append(row)
 
-        # The column dates and scale often occupy the preceding chunk.
         statements = [entry for entries in tables.values() for entry in entries]
-        nearby = await repository.neighbors(session, statements, vector)
-        preceding = {(hit.document_id, hit.chunk_index + 1): hit for hit in nearby}
+        nearby = await repository.neighbors(session, statements, vector, headers=True)
+        preceding = {(hit.document_id, hit.chunk_index): hit for hit in nearby}
         priority: list[Evidence] = []
         for doc, anchor in reports.items():
             priority.append(anchor)
             for row in tables[doc]:
                 if row.chunk_id != anchor.chunk_id:
                     priority.append(replace(row, support_for=anchor.chunk_id))
-                header = preceding.get((doc, row.chunk_index))
-                if header and header.page_start == row.page_start:
+                if has_period_header(row.text):
+                    continue
+                for offset in (1, 2):
+                    header = preceding.get((doc, row.chunk_index - offset))
+                    if not header or header.page_start != row.page_start:
+                        break
                     priority.append(replace(header, support_for=row.chunk_id))
+                    if has_period_header(header.text):
+                        break
         event(
             "retrieval.statements",
             reports=len(reports),

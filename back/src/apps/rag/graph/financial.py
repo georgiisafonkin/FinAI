@@ -8,10 +8,23 @@ from src.apps.rag.schemas import Claim, Gap
 from src.apps.retrieval.schemas import Evidence
 
 YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
+PREVIOUS_YEAR = re.compile(
+    r"\b(?:годом (?:ранее|раньше)|год назад|(?:прошл|предыдущ|минувш)\w* год\w*|"
+    r"(?:last|previous|prior) year|year (?:earlier|ago))\b",
+    re.I,
+)
+SAME_PERIOD = re.compile(
+    r"\b(?:аналогичн\w* (?:период|квартал)\w*|тот же (?:период|квартал)|"
+    r"(?:same|comparable|corresponding) (?:period|quarter))\b",
+    re.I,
+)
+ISSUER = re.compile(r'(?:МКПАО|ПАО|АО|ООО|ОАО|ЗАО)\s+[«"]([\w -]{3,60})[»"]', re.I)
+CONSOLIDATED = re.compile(r"консолидированн\w* отч[её]т\w* о прибыл", re.I)
+ROW_CELLS = re.compile(r"(?:\s*/\s*\((?:убыток|loss)\))?\s+(?=[(−+\d-])", re.I)
 METRIC = re.compile(
     r"\b(?P<adjusted>скорректированн\w* (?:чист\w* )?прибыл\w*|adjusted (?:net )?(?:income|profit|earnings))"
     r"|\b(?P<operating>операционн\w* прибыл\w*|operating (?:income|profit))"
-    r"|\b(?P<net>чист\w* (?:прибыл\w*|убыт\w*)|net (?:income|profit|earnings|loss)|прибыл[ьи]|profit\b)"
+    r"|\b(?P<net>чист\w* (?:прибыл\w*|убыт\w*)|net (?:income|profit|earnings|loss)|прибыл(?:ью|[ьи])\b|profit\b)"
     r"|\b(?P<revenue>выручк\w*|revenues?|net sales)"
     r"|\b(?P<ebitda>EBITDA)\b",
     re.I,
@@ -30,6 +43,13 @@ PERIOD = re.compile(
 )
 ENDS = ("март|march", "июн|june", "сентябр|september", "декабр|december")
 QUARTERS = {"q1", "q2", "q3", "q4"}
+
+
+def statement_issuer(header: list[str]) -> str | None:
+    """Only a named consolidated statement can identify a company-wide row."""
+    if not header or not (issuer := ISSUER.fullmatch(header[0].strip())):
+        return None
+    return issuer[1] if CONSOLIDATED.search("\n".join(header[1:])) else None
 
 
 def periods(text: str) -> list[str]:
@@ -108,10 +128,14 @@ def _row_values(line: str, years: list[str], headings: list[str], claim: str) ->
     if len(cells) != len(years):
         return set(values)
     requested_years = set(YEAR.findall(claim))
-    if requested_years and re.search(
-        r"годом ранее|прошл\w* год|year earlier|previous year", claim, re.I
-    ):
-        requested_years.add(str(int(max(requested_years)) - 1))
+    if len(requested_years) == 1:
+        year = next(iter(requested_years))
+        prior = str(int(year) - 1)
+        # "The same period" is meaningful only in a two-value comparison
+        # against an actual prior-year column in this table.
+        pair = SAME_PERIOD.search(claim) and len(set(figures(claim)) & set(cells)) >= 2
+        if {year, prior} <= set(years) and (PREVIOUS_YEAR.search(claim) or pair):
+            requested_years.add(prior)
     requested_periods = set(periods(claim))
     if len(set(headings)) > 1 and not requested_periods:
         # A year alone cannot identify the quarter or the year-to-date column.
@@ -134,6 +158,8 @@ def supported_scope(claim: Claim, cited: list[Evidence]) -> bool:
     """Check each amount against its own metric and segment in the cited context."""
     requested = {m.lastgroup for m in METRIC.finditer(claim.text)}
     entity = claim.entity.casefold().strip()
+    company = ISSUER.fullmatch(entity)
+    issuer_name = company[1] if company else entity
     if not requested and not entity and not periods(claim.text):
         return True
     # Arithmetic is checked separately. Only its operands require source rows.
@@ -151,10 +177,15 @@ def supported_scope(claim: Claim, cited: list[Evidence]) -> bool:
         headings: list[str] = []
         metric = None
         lines = page.splitlines()
+        company_table = False
+        header_start = 0
         for index, line in enumerate(lines):
             if YEAR.search(line) and not re.search(r"\d", YEAR.sub("", line)):
                 years = YEAR.findall(line)
                 headings = periods("\n".join(lines[max(0, index - 2) : index + 1]))
+                issuer = statement_issuer(lines[header_start:index])
+                company_table = bool(issuer and issuer.casefold() == issuer_name)
+                header_start = index + 1
                 metric = None
                 continue
             labels = list(METRIC.finditer(line))
@@ -162,10 +193,13 @@ def supported_scope(claim: Claim, cited: list[Evidence]) -> bool:
                 metric = labels[-1].lastgroup
             elif re.match(r"^(?:налог|процентн|расход|прочие|interest |tax |other )", line, re.I):
                 metric = None
-            if (requested and metric not in requested) or (
-                entity and entity not in line.casefold()
-            ):
+            if requested and metric not in requested:
                 continue
+            if entity and entity not in line.casefold():
+                # Never borrow the issuer for a segment row under a metric heading.
+                label = METRIC.match(line)
+                if not company_table or not label or not ROW_CELLS.match(line, label.end()):
+                    continue
             if not re.search(r"\d", line):
                 continue
             scope = set(periods(line) or headings)
